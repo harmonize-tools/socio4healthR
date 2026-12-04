@@ -12,7 +12,7 @@ test_that("the Intel profile is restricted to Intel macOS and keeps all features
     "numpy==1.26.4", "pyarrow==25.0.1", "transformers==4.57.6",
     "torch==2.2.2", "torchvision==0.17.2", "torchaudio==2.2.2",
     "cryptography==48.0.1", "pyOpenSSL==26.2.0",
-    "geopandas==1.2.0", "pyproj==3.8.0"
+    "geopandas==1.1.1", "pyproj==3.8.0"
   ))
   defaults <- .s4h_python_requirements("Windows", "x86_64")
   expect_identical(.s4h_python_requirements("Darwin", "arm64"), defaults)
