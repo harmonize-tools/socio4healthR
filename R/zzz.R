@@ -27,6 +27,7 @@
         "socio4health[ml,geo]==1.0.12",
         "Scrapy==2.14.1", "Twisted==24.11.0", "pandas>=2,<3",
         "numpy==1.26.4", "pyarrow==25.0.1", "transformers==4.57.6",
+        "sentencepiece==0.2.2",
         "torch==2.2.2", "torchvision==0.17.2", "torchaudio==2.2.2",
         "cryptography==48.0.1", "pyOpenSSL==26.2.0",
         "geopandas==1.1.1", "pyproj==3.8.0"
