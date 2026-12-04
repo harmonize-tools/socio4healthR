@@ -1,13 +1,17 @@
 .s4h_modules <- new.env(parent = emptyenv())
 
 .s4h_prefer_managed_python <- function() {
-  explicit_selection <- nzchar(Sys.getenv("RETICULATE_PYTHON")) ||
-    nzchar(Sys.getenv("RETICULATE_PYTHON_ENV")) ||
-    nzchar(Sys.getenv("RETICULATE_USE_MANAGED_VENV"))
-
-  if (!explicit_selection) {
-    Sys.setenv(RETICULATE_USE_MANAGED_VENV = "yes")
+  if (!isTRUE(getOption("socio4healthR.use_managed_python", TRUE)) ||
+      reticulate::py_available(initialize = FALSE)) {
+    return(invisible(NULL))
   }
+
+  Sys.unsetenv("RETICULATE_PYTHON_ENV")
+  Sys.setenv(
+    RETICULATE_PYTHON = "managed",
+    RETICULATE_USE_MANAGED_VENV = "yes"
+  )
+  invisible(NULL)
 }
 
 .s4h_is_macos_intel <- function(sysname = Sys.info()[["sysname"]],
@@ -65,7 +69,7 @@
       stop(
         "Could not load the Python module '", module, "'.\n",
         "socio4healthR declares and installs its Python requirements automatically, ",
-        "unless a user-selected Python environment overrides the managed environment.\n",
+        "unless Python was already initialized or managed Python was disabled.\n",
         "Original error: ", conditionMessage(e),
         call. = FALSE
       )

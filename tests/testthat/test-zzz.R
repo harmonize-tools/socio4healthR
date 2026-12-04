@@ -27,7 +27,16 @@ test_that("Python requirements are declared without initializing Python", {
   )
 })
 
-test_that("managed Python is preferred unless the user made a selection", {
+test_that("managed Python is automatic and respects an explicit package opt-out", {
+  old_options <- options(socio4healthR.use_managed_python = TRUE)
+  initialized <- FALSE
+  local_mocked_bindings(
+    py_available = function(initialize) {
+      expect_false(initialize)
+      initialized
+    },
+    .package = "reticulate"
+  )
   vars <- c(
     "RETICULATE_PYTHON",
     "RETICULATE_PYTHON_ENV",
@@ -35,6 +44,7 @@ test_that("managed Python is preferred unless the user made a selection", {
   )
   old <- Sys.getenv(vars, unset = NA_character_)
   restore <- function() {
+    options(old_options)
     for (var in vars) {
       if (is.na(old[[var]])) {
         Sys.unsetenv(var)
@@ -48,17 +58,31 @@ test_that("managed Python is preferred unless the user made a selection", {
     Sys.unsetenv(vars)
     .s4h_prefer_managed_python()
     expect_equal(Sys.getenv("RETICULATE_USE_MANAGED_VENV"), "yes")
+    expect_equal(Sys.getenv("RETICULATE_PYTHON"), "managed")
 
     Sys.unsetenv(vars)
+    Sys.setenv(
+      RETICULATE_PYTHON_ENV = "custom-python",
+      RETICULATE_PYTHON = "old-python",
+      RETICULATE_USE_MANAGED_VENV = "no"
+    )
+    .s4h_prefer_managed_python()
+    expect_equal(Sys.getenv("RETICULATE_PYTHON_ENV"), "")
+    expect_equal(Sys.getenv("RETICULATE_PYTHON"), "managed")
+    expect_equal(Sys.getenv("RETICULATE_USE_MANAGED_VENV"), "yes")
+
+    Sys.unsetenv(vars)
+    options(socio4healthR.use_managed_python = FALSE)
     Sys.setenv(RETICULATE_PYTHON_ENV = "custom-python")
     .s4h_prefer_managed_python()
     expect_equal(Sys.getenv("RETICULATE_PYTHON_ENV"), "custom-python")
-    expect_equal(Sys.getenv("RETICULATE_USE_MANAGED_VENV"), "")
+    expect_equal(Sys.getenv("RETICULATE_PYTHON"), "")
 
-    Sys.unsetenv(vars)
-    Sys.setenv(RETICULATE_USE_MANAGED_VENV = "no")
+    options(socio4healthR.use_managed_python = TRUE)
+    initialized <- TRUE
     .s4h_prefer_managed_python()
-    expect_equal(Sys.getenv("RETICULATE_USE_MANAGED_VENV"), "no")
+    expect_equal(Sys.getenv("RETICULATE_PYTHON_ENV"), "custom-python")
+    expect_equal(Sys.getenv("RETICULATE_PYTHON"), "")
   }, finally = restore())
 })
 
@@ -101,7 +125,7 @@ test_that(".s4h_get_module reports import failures", {
         import = function(...) stop("missing module"),
         .package = "reticulate",
         {
-          expect_error(.s4h_get_module(), "managed environment")
+          expect_error(.s4h_get_module(), "managed Python was disabled")
           expect_error(.s4h_get_module(), "missing module")
         }
       )
