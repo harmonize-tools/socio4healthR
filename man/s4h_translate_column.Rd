@@ -24,4 +24,7 @@ within the Python process. Translation uses length-sorted batches and splits
 long inputs into token-sized fragments before recombining them in order.
 Texts of at least 5000 characters are truncated
 to 4500 characters by Python.
+On Intel macOS, the wrapper loads a pinned safetensors revision of the same
+model and reuses the Python translation runtime. It never falls back to
+pickle-based weights for that profile.
 }

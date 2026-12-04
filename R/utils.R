@@ -55,6 +55,9 @@ s4h_standardize_dict <- function(raw_dict) {
 #' long inputs into token-sized fragments before recombining them in order.
 #' Texts of at least 5000 characters are truncated
 #' to 4500 characters by Python.
+#' On Intel macOS, the wrapper loads a pinned safetensors revision of the same
+#' model and reuses the Python translation runtime. It never falls back to
+#' pickle-based weights for that profile.
 #'
 #' @param data R data.frame.
 #' @param column Name of the column to translate.
@@ -76,6 +79,7 @@ s4h_translate_column <- function(data, column, language = "en") {
   }
   utils_mod <- .s4h_get_module("socio4health.utils.harmonizer_utils")
   df_py <- reticulate::r_to_py(data)
+  .s4h_prepare_translation(utils_mod)
   res <- utils_mod$s4h_translate_column(df_py, column = column, language = language)
   reticulate::py_to_r(res)
 }

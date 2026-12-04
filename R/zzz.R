@@ -10,8 +10,28 @@
   }
 }
 
-.s4h_declare_python_requirements <- function() {
-  reticulate::py_require(
+.s4h_is_macos_intel <- function(sysname = Sys.info()[["sysname"]],
+                                arch = R.version$arch) {
+  identical(sysname, "Darwin") && arch %in% c("x86_64", "amd64")
+}
+
+.s4h_python_requirements <- function(sysname = Sys.info()[["sysname"]],
+                                     arch = R.version$arch) {
+  if (.s4h_is_macos_intel(sysname, arch)) {
+    return(list(
+      packages = c(
+        "socio4health[ml,geo]==1.0.12",
+        "Scrapy==2.14.1", "Twisted==24.11.0", "pandas>=2,<3",
+        "numpy==1.26.4", "pyarrow==25.0.1", "transformers==4.57.6",
+        "torch==2.2.2", "torchvision==0.17.2", "torchaudio==2.2.2",
+        "cryptography==48.0.1", "pyOpenSSL==26.2.0",
+        "geopandas==1.2.0", "pyproj==3.8.0"
+      ),
+      python_version = "==3.12.*"
+    ))
+  }
+
+  list(
     packages = c(
       # The published scraping extra pins 2.11.1, unlike upstream requirements.txt.
       "socio4health[ml,geo]>=1.0.11,<2",
@@ -23,6 +43,14 @@
       "torchaudio==2.8.0; sys_platform == 'win32'"
     ),
     python_version = ">=3.10,<4"
+  )
+}
+
+.s4h_declare_python_requirements <- function() {
+  requirements <- .s4h_python_requirements()
+  reticulate::py_require(
+    packages = requirements$packages,
+    python_version = requirements$python_version
   )
 }
 

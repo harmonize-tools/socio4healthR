@@ -1,4 +1,5 @@
-test_that("1.0.9 text wrappers preserve Python translation and classification behavior", {
+test_that("text wrappers preserve Python translation and classification behavior", {
+  local_mocked_bindings(.s4h_prepare_translation = function(...) invisible(NULL))
   skip_if(
     Sys.getenv("SOCIO4HEALTH_RUN_INTEGRATION_TESTS") != "true",
     "Python integration tests are opt-in"
@@ -50,6 +51,34 @@ test_that("1.0.9 text wrappers preserve Python translation and classification be
       sep = "\n"
     ))
   })
+})
+
+test_that("the safe translation loader integrates with the real upstream runtime", {
+  skip_if(Sys.getenv("SOCIO4HEALTH_RUN_INTEGRATION_TESTS") != "true",
+          "Python integration tests are opt-in")
+  path <- Sys.getenv("SOCIO4HEALTH_TRANSLATION_FIXTURE")
+  skip_if(!nzchar(path), "A local safetensors model fixture is required")
+  stopifnot(file.exists(file.path(path, "model.safetensors")))
+  utils <- .s4h_get_module("socio4health.utils.harmonizer_utils")
+  original <- reticulate::py_get_attr(utils, "_translation_runtime")
+  on.exit(reticulate::py_set_attr(utils, "_translation_runtime", original), add = TRUE)
+  reticulate::py_set_attr(utils, "_translation_runtime", NULL)
+  local_mocked_bindings(
+    .s4h_is_macos_intel = function(...) TRUE,
+    .s4h_safe_translation_model = function() path
+  )
+  input <- data.frame(question = c("Quantos anos tem?", NA_character_, ""))
+  result <- s4h_translate_column(input, "question")
+  expect_identical(result$question, input$question)
+  expect_true(nzchar(result$question_en[1L]))
+  expect_false(identical(result$question_en[1L], input$question[1L]))
+  expect_true(is.na(result$question_en[2L]))
+  expect_identical(result$question_en[3L], "")
+  repeated <- s4h_translate_column(input, "question")
+  expect_identical(repeated$question, result$question)
+  expect_identical(repeated$question_en, result$question_en)
+  runtime <- reticulate::py_get_attr(utils, "_translation_runtime")
+  expect_s3_class(runtime, "python.builtin.tuple")
 })
 
 test_that("wrappers preserve Dask, pandas, and R return types", {

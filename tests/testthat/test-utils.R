@@ -30,6 +30,7 @@ test_that("s4h_standardize_dict validates required input and converts", {
 })
 
 test_that("s4h_translate_column validates column and converts", {
+  local_mocked_bindings(.s4h_prepare_translation = function(...) invisible(NULL))
   fake_module <- list(s4h_translate_column = function(...) "py_res")
   data <- data.frame(text = "hola")
 

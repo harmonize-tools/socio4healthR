@@ -1,6 +1,8 @@
 test_that("Python requirements are declared without initializing Python", {
   captured <- NULL
 
+  default_requirements <- .s4h_python_requirements("Windows", "x86_64")
+  local_mocked_bindings(.s4h_python_requirements = function() default_requirements)
   with_mocked_bindings(
     py_require = function(packages, python_version) {
       captured <<- list(packages = packages, python_version = python_version)
