@@ -88,11 +88,12 @@ s4h_translate_column <- function(data, column, language = "en") {
 #'
 #' Wrapper for `s4h_get_classifier()` in Python.
 #'
-#' @param MODEL_PATH Path to the model (or HuggingFace model identifier).
+#' @param MODEL_PATH Path to the model or Hugging Face model identifier.
+#'   Defaults to the published `dirreno/harmonize_bert_finetuned_classifier`.
 #'
 #' @return \code{transformers.Pipeline} object (Python).
 #' @export
-s4h_get_classifier <- function(MODEL_PATH = "./bert_finetuned_classifier") {
+s4h_get_classifier <- function(MODEL_PATH = "dirreno/harmonize_bert_finetuned_classifier") {
   utils_mod <- .s4h_get_module("socio4health.utils.harmonizer_utils")
   utils_mod$s4h_get_classifier(MODEL_PATH)
 }
@@ -105,7 +106,7 @@ s4h_get_classifier <- function(MODEL_PATH = "./bert_finetuned_classifier") {
 #' @param col1 Name of the first text column.
 #' @param col2,col3 Optional text column names. Use \code{NULL} to omit them.
 #' @param new_column_name Name of the new column with the category.
-#' @param MODEL_PATH Path to the model (defaults to \code{"./bert_finetuned_classifier"}).
+#' @param MODEL_PATH Path to the model (defaults to \code{"dirreno/harmonize_bert_finetuned_classifier"}).
 #'
 #' @return R data.frame with a new prediction column.
 #' @export
@@ -114,7 +115,7 @@ s4h_classify_rows <- function(data,
                               col2 = NULL,
                               col3 = NULL,
                               new_column_name = "category",
-                              MODEL_PATH = "./bert_finetuned_classifier") {
+                              MODEL_PATH = "dirreno/harmonize_bert_finetuned_classifier") {
   if (!is.data.frame(data)) {
     stop("`data` must be an R data.frame.", call. = FALSE)
   }
