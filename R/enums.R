@@ -1,6 +1,4 @@
 .s4h_data_info_enums <- c(
-  "CountryEnum",
-  "NameEnum",
   "BraColnamesEnum",
   "BraColspecsEnum"
 )
@@ -22,8 +20,6 @@
 #' @examples
 #' s4h_get_data_info_enum()
 #' \dontrun{
-#' s4h_get_data_info_enum("CountryEnum")
-#' s4h_get_data_info_enum("CountryEnum", "COLOMBIA")
 #' s4h_get_data_info_enum("BraColnamesEnum", "PNADC")
 #' s4h_get_data_info_enum("BraColspecsEnum", "PNADC")
 #' }
@@ -76,4 +72,21 @@ s4h_get_data_info_enum <- function(enum = NULL, member = NULL) {
   }
 
   reticulate::py_to_r(enum_class[[members[[member_index]]]]$value)
+}
+
+#' Access the Column Mapping Enum
+#'
+#' @param member `"CATEGORY"` or `"VARIABLE_NAME"`. When `NULL`, lists both
+#'   member names.
+#' @return Member names or the selected column name.
+#' @export
+s4h_get_column_mapping_enum <- function(member = NULL) {
+  values <- c(CATEGORY = "category", VARIABLE_NAME = "variable_name")
+  if (is.null(member)) return(names(values))
+  if (!is.character(member) || length(member) != 1L || is.na(member) ||
+      !toupper(member) %in% names(values)) {
+    stop("`member` must be CATEGORY or VARIABLE_NAME.", call. = FALSE)
+  }
+  enum_class <- .s4h_get_module("socio4health.enums.dict_enum")$ColumnMappingEnum
+  reticulate::py_to_r(enum_class[[toupper(member)]]$value)
 }
