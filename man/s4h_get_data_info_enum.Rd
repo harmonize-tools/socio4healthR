@@ -25,8 +25,6 @@ Python module directly.
 \examples{
 s4h_get_data_info_enum()
 \dontrun{
-s4h_get_data_info_enum("CountryEnum")
-s4h_get_data_info_enum("CountryEnum", "COLOMBIA")
 s4h_get_data_info_enum("BraColnamesEnum", "PNADC")
 s4h_get_data_info_enum("BraColspecsEnum", "PNADC")
 }

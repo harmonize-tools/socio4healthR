@@ -18,8 +18,7 @@ s4h_harmonizer(
   key_col = NULL,
   key_val = NULL,
   extra_cols = NULL,
-  join_key = NULL,
-  aux_key = NULL
+  join_key = NULL
 )
 }
 \arguments{
@@ -49,14 +48,12 @@ s4h_harmonizer(
 
 \item{extra_cols}{Extra columns to preserve.}
 
-\item{join_key}{Key column for joins.}
-
-\item{aux_key}{Auxiliary key for joins.}
+\item{join_key}{Key column to preserve during data selection.}
 }
 \value{
 Python \code{Harmonizer} object.
 }
 \description{
 Direct wrapper for the \code{Harmonizer.__init__} constructor in Python.
-All parameters are passed directly to the constructor.
+Arguments are passed to the Python 1.1.0 constructor.
 }

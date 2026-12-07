@@ -9,7 +9,8 @@ s4h_vertical_merge(
   ddfs,
   return_as = c("dask", "pandas", "data.frame"),
   overlap_threshold = 1,
-  method = c("union", "intersection")
+  method = c("union", "intersection"),
+  overlap_basis = c("smaller", "larger")
 )
 }
 \arguments{
@@ -24,6 +25,9 @@ to group DataFrames.}
 
 \item{method}{Merge strategy: \code{"union"} keeps every column and
 \code{"intersection"} keeps only common columns.}
+
+\item{overlap_basis}{Compare shared columns with the \code{"smaller"}
+(default) or \code{"larger"} table.}
 }
 \value{
 List of DataFrames in the specified format.

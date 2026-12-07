@@ -4,10 +4,11 @@
 \alias{s4h_get_classifier}
 \title{Get (and Cache) the BERT Classifier}
 \usage{
-s4h_get_classifier(MODEL_PATH = "./bert_finetuned_classifier")
+s4h_get_classifier(MODEL_PATH = "dirreno/harmonize_bert_finetuned_classifier")
 }
 \arguments{
-\item{MODEL_PATH}{Path to the model (or HuggingFace model identifier).}
+\item{MODEL_PATH}{Path to the model or Hugging Face model identifier.
+Defaults to the published \code{dirreno/harmonize_bert_finetuned_classifier}.}
 }
 \value{
 \code{transformers.Pipeline} object (Python).

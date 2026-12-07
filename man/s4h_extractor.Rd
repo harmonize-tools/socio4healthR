@@ -21,7 +21,9 @@ s4h_extractor(
   sheet_name = NULL,
   geodriver = NULL,
   delete_zip_after = FALSE,
-  on_bad_lines = c("warn", "error", "skip")
+  on_bad_lines = c("warn", "error", "skip"),
+  file_pattern = NULL,
+  cache_parquet = FALSE
 )
 }
 \arguments{
@@ -60,6 +62,10 @@ have been extracted.}
 
 \item{on_bad_lines}{How to handle malformed CSV rows: \code{"warn"}
 (default), \code{"error"}, or \code{"skip"}.}
+
+\item{file_pattern}{Regular expression for selecting local input files.}
+
+\item{cache_parquet}{Cache parsed text files as Parquet for faster rereads.}
 }
 \value{
 Python \code{Extractor} object.

@@ -10,7 +10,7 @@ s4h_classify_rows(
   col2 = NULL,
   col3 = NULL,
   new_column_name = "category",
-  MODEL_PATH = "./bert_finetuned_classifier"
+  MODEL_PATH = "dirreno/harmonize_bert_finetuned_classifier"
 )
 }
 \arguments{
@@ -22,7 +22,7 @@ s4h_classify_rows(
 
 \item{new_column_name}{Name of the new column with the category.}
 
-\item{MODEL_PATH}{Path to the model (defaults to \code{"./bert_finetuned_classifier"}).}
+\item{MODEL_PATH}{Path to the model (defaults to \code{"dirreno/harmonize_bert_finetuned_classifier"}).}
 }
 \value{
 R data.frame with a new prediction column.

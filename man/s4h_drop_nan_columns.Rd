@@ -21,5 +21,5 @@ s4h_drop_nan_columns(
 Object(s) in the specified format.
 }
 \description{
-Wrapper for \code{Harmonizer.drop_nan_columns()}.
+Wrapper for \code{Harmonizer.s4h_drop_nan_columns()}.
 }
