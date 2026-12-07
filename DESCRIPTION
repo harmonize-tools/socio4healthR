@@ -1,5 +1,5 @@
 Package: socio4healthR
-Title: R Wrapper for socio4health Python Library
+Title: R Interface for Sociodemographic Data Harmonization
 Version: 0.0.1
 Authors@R: c(
     person("Diego", "Irreño", , "d.irrenotorres@uniandes.edu.co", role = "aut"),
@@ -8,12 +8,11 @@ Authors@R: c(
            comment = c(ORCID = "0000-0003-2755-4743")),
     person("Ingrid", "Mora", , "i.moras@uniandes.edu.co", role = "ctb")
     )
-Description: Package socio4health is an extraction, transformation and loading
-    (ETL) classification tool designed to simplify the intricate process of
-    collecting and merging data from multiple sources, focusing on
-    sociodemographic and census datasets from Colombia, Brazil, and Peru,
-    into a harmonized dataset. This package provides R wrappers for the Python
-    socio4health library, enabling seamless integration in R workflows.
+Description: Provides an R interface to the 'socio4health' Python library
+    for extracting, transforming, classifying, and harmonizing
+    sociodemographic and census data from Colombia, Brazil, and Peru.
+    Supports workflows that combine data from multiple sources into
+    harmonized tables.
 License: MIT + file LICENSE
 URL: https://github.com/harmonize-tools/socio4healthR
 BugReports: https://github.com/harmonize-tools/socio4healthR/issues
@@ -30,7 +29,7 @@ Suggests:
     scales,
     sf,
     testthat (>= 3.0.0)
-VignetteBuilder: knitr
+VignetteBuilder: knitr, rmarkdown
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 RoxygenNote: 7.3.2

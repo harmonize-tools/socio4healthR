@@ -9,7 +9,7 @@ vignette: >
 ---
 
 ```{r setup, include=FALSE}
-knitr::opts_chunk$set(collapse = TRUE, comment = "#>", eval = TRUE)
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", eval = FALSE)
 ```
 
 <img src="https://raw.githubusercontent.com/harmonize-tools/socio4health/main/docs/source/_static/image.png" alt="socio4health logo" height="100" width="100"/>
@@ -30,15 +30,9 @@ To run this notebook, you need to have the following prerequisite:
 
 - **Python 3.10+**
 
-Install `socio4health` with its scraping dependencies using ``pip``:
+Once `socio4healthR` is installed, it declares its Python dependencies through `reticulate`. The code below is displayed but not run when this vignette is built because the workflow downloads external data. To run it locally, use network access and writable output paths, then change `eval = FALSE` to `eval = TRUE` in the setup chunk.
 
-```{r install}
-remotes::install_github(
-  "harmonize-tools/socio4healthR",
-  force = TRUE,
-  upgrade = "never",
-  build_vignettes = FALSE
-)
+```{r package-setup}
 library(socio4healthR)
 s4h_check_env(initialize = TRUE)
 ```
