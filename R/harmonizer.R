@@ -4,7 +4,7 @@
 #' Create a socio4health `Harmonizer` Object
 #'
 #' Direct wrapper for the `Harmonizer.__init__` constructor in Python.
-#' All parameters are passed directly to the constructor.
+#' Arguments are passed to the Python 1.1.0 constructor.
 #'
 #' @param min_common_columns Minimum number of common columns for vertical merge.
 #' @param nan_threshold NaN threshold for removing columns between 0 and 1.
@@ -19,8 +19,7 @@
 #' @param key_col Key column for row selection.
 #' @param key_val Key values.
 #' @param extra_cols Extra columns to preserve.
-#' @param join_key Key column for joins.
-#' @param aux_key Auxiliary key for joins.
+#' @param join_key Key column to preserve during data selection.
 #'
 #' @return Python `Harmonizer` object.
 #' @export
@@ -37,8 +36,7 @@ s4h_harmonizer <- function(min_common_columns = 1,
                            key_col = NULL,
                            key_val = NULL,
                            extra_cols = NULL,
-                           join_key = NULL,
-                           aux_key = NULL) {
+                           join_key = NULL) {
   if (!is.numeric(min_common_columns) || length(min_common_columns) != 1L ||
       is.na(min_common_columns) || !is.finite(min_common_columns) ||
       min_common_columns < 1 || min_common_columns != floor(min_common_columns)) {
@@ -67,12 +65,11 @@ s4h_harmonizer <- function(min_common_columns = 1,
     default_country     = default_country,
     strict_mapping      = strict_mapping,
     dict_df             = dict_df,
-    categories          = categories,
+    categories          = if (is.null(categories)) NULL else as.list(categories),
     key_col             = key_col,
-    key_val             = key_val,
-    extra_cols          = extra_cols,
-    join_key            = join_key,
-    aux_key             = aux_key
+    key_val             = if (is.null(key_val)) NULL else as.list(key_val),
+    extra_cols          = if (is.null(extra_cols)) NULL else as.list(extra_cols),
+    join_key            = join_key
   )
 }
 
@@ -87,6 +84,8 @@ s4h_harmonizer <- function(min_common_columns = 1,
 #'   to group DataFrames.
 #' @param method Merge strategy: \code{"union"} keeps every column and
 #'   \code{"intersection"} keeps only common columns.
+#' @param overlap_basis Compare shared columns with the \code{"smaller"}
+#'   (default) or \code{"larger"} table.
 #'
 #' @return List of DataFrames in the specified format.
 #' @export
@@ -94,9 +93,11 @@ s4h_vertical_merge <- function(harmonizer,
                                ddfs,
                                return_as = c("dask", "pandas", "data.frame"),
                                overlap_threshold = 1.0,
-                               method = c("union", "intersection")) {
+                               method = c("union", "intersection"),
+                               overlap_basis = c("smaller", "larger")) {
   return_as <- match.arg(return_as)
   method <- match.arg(method)
+  overlap_basis <- match.arg(overlap_basis)
   if (!is.numeric(overlap_threshold) || length(overlap_threshold) != 1L ||
       is.na(overlap_threshold) || overlap_threshold < 0 || overlap_threshold > 1) {
     stop("`overlap_threshold` must be a number between 0 and 1.", call. = FALSE)
@@ -105,14 +106,15 @@ s4h_vertical_merge <- function(harmonizer,
   res <- harmonizer$s4h_vertical_merge(
     ddfs,
     overlap_threshold = overlap_threshold,
-    method = method
+    method = method,
+    overlap_basis = overlap_basis
   )
   .s4h_convert_dataframe_list(res, return_as)
 }
 
 #' Drop Columns with Many NaN Values using `Harmonizer`
 #'
-#' Wrapper for `Harmonizer.drop_nan_columns()`.
+#' Wrapper for `Harmonizer.s4h_drop_nan_columns()`.
 #'
 #' @param harmonizer Python `Harmonizer` object.
 #' @param ddf_or_ddfs A Dask DataFrame or list of Dask DataFrames.
@@ -125,7 +127,7 @@ s4h_drop_nan_columns <- function(harmonizer,
                                  return_as = c("dask", "pandas", "data.frame")) {
   return_as <- match.arg(return_as)
 
-  res <- harmonizer$drop_nan_columns(ddf_or_ddfs)
+  res <- harmonizer$s4h_drop_nan_columns(ddf_or_ddfs)
 
   if (inherits(res, c("python.builtin.list", "python.builtin.tuple")) ||
       (is.list(res) && !is.data.frame(res) &&
@@ -224,25 +226,6 @@ s4h_data_selector <- function(harmonizer,
   return_as <- match.arg(return_as)
   res <- harmonizer$s4h_data_selector(ddfs)
   .s4h_convert_dataframe_list(res, return_as)
-}
-
-#' Join Multiple Dask DataFrames with `Harmonizer.s4h_join_data()`
-#'
-#' @param harmonizer Python `Harmonizer` object (with \code{join_key} and, optionally, \code{aux_key}).
-#' @param ddfs List of Dask DataFrames.
-#' @param as_data_frame \code{TRUE} to return R data.frame.
-#'
-#' @return pandas DataFrame or R data.frame.
-#' @export
-s4h_join_data <- function(harmonizer,
-                          ddfs,
-                          as_data_frame = TRUE) {
-  res <- harmonizer$s4h_join_data(ddfs)  # pandas DataFrame
-  if (as_data_frame) {
-    reticulate::py_to_r(res)
-  } else {
-    res
-  }
 }
 
 #' Call an Arbitrary Method on a `Harmonizer` Object
