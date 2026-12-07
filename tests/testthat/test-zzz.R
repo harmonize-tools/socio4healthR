@@ -13,16 +13,15 @@ test_that("Python requirements are declared without initializing Python", {
       expect_equal(
         captured$packages,
         c(
-          "socio4health[ml,geo]>=1.0.11,<2",
-          "Scrapy==2.14.1",
-          "Twisted<25.0",
+          "socio4health==1.1.0",
+          "socio4health-core==1.1.0",
           "pandas>=2,<3",
           "torch==2.8.0; sys_platform == 'win32'",
           "torchvision==0.23.0; sys_platform == 'win32'",
           "torchaudio==2.8.0; sys_platform == 'win32'"
         )
       )
-      expect_equal(captured$python_version, ">=3.10,<4")
+      expect_equal(captured$python_version, "==3.12.*")
     }
   )
 })
@@ -89,7 +88,7 @@ test_that("managed Python is automatic and respects an explicit package opt-out"
 test_that(".s4h_get_module imports with conversion disabled and caches modules", {
   cache <- new.env(parent = emptyenv())
   import_calls <- 0L
-  fake_module <- list(value = 1)
+  fake_module <- list(value = 1, `__version__` = "1.1.0")
 
   with_mocked_bindings(
     .s4h_modules = cache,
@@ -133,10 +132,29 @@ test_that(".s4h_get_module reports import failures", {
   )
 })
 
+test_that(".s4h_get_module rejects a different Python release", {
+  cache <- new.env(parent = emptyenv())
+  with_mocked_bindings(
+    .s4h_modules = cache,
+    .package = "socio4healthR",
+    {
+      with_mocked_bindings(
+        import = function(...) list(`__version__` = "1.2.0"),
+        .package = "reticulate",
+        {
+          expect_error(.s4h_get_module(), "requires socio4health Python 1.1.0")
+          expect_false(exists("socio4health", envir = cache))
+          expect_error(.s4h_get_module("socio4health.extractor"), "active Python environment has 1.2.0")
+        }
+      )
+    }
+  )
+})
+
 test_that(".s4h_check_python distinguishes pending and initialized environments", {
   manifest <- list(
-    packages = c("socio4health[ml,geo]>=1.0.11,<2", "Scrapy==2.14.1", "Twisted<25.0"),
-    python_version = ">=3.10,<4"
+    packages = c("socio4health==1.1.0", "socio4health-core==1.1.0"),
+    python_version = "==3.12.*"
   )
 
   with_mocked_bindings(

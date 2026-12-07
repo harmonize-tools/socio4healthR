@@ -19,10 +19,31 @@ test_that("s4h_harmonizer validates and passes constructor arguments", {
       expect_equal(result$args$min_common_columns, 2L)
       expect_equal(result$args$nan_threshold, 0.5)
       expect_equal(result$args$sample_frac, 0.25)
+      expect_equal(s4h_harmonizer(categories = "Housing")$args$categories,
+                   list("Housing"))
 
       expect_error(s4h_harmonizer(min_common_columns = 2.7), "whole number")
       expect_error(s4h_harmonizer(nan_threshold = 2), "between 0 and 1")
       expect_error(s4h_harmonizer(sample_frac = 0), "sample_frac")
+    }
+  )
+})
+
+test_that("s4h_harmonizer matches the Python 1.1.0 constructor", {
+  current_constructor <- function(min_common_columns, nan_threshold,
+                                 sample_frac, column_mapping, value_mappings,
+                                 theme_info, default_country, strict_mapping,
+                                 dict_df, categories, key_col, key_val,
+                                 extra_cols, join_key) {
+    list(key_col = key_col, key_val = key_val)
+  }
+  with_mocked_bindings(
+    .s4h_get_module = function() list(Harmonizer = current_constructor),
+    .package = "socio4healthR",
+    {
+      result <- s4h_harmonizer(key_col = "V0001", key_val = list("14"))
+      expect_equal(result$key_col, "V0001")
+      expect_equal(result$key_val, list("14"))
     }
   )
 })
@@ -32,11 +53,12 @@ test_that("s4h_vertical_merge forwards arguments and converts output", {
   ddf2 <- python_ddf("pd2")
   captured <- NULL
   harmonizer <- list(
-    s4h_vertical_merge = function(ddfs, overlap_threshold, method) {
+    s4h_vertical_merge = function(ddfs, overlap_threshold, method, overlap_basis) {
       captured <<- list(
         ddfs = ddfs,
         overlap_threshold = overlap_threshold,
-        method = method
+        method = method,
+        overlap_basis = overlap_basis
       )
       list(ddf1, ddf2)
     }
@@ -60,6 +82,7 @@ test_that("s4h_vertical_merge forwards arguments and converts output", {
       expect_equal(captured$ddfs, list("a"))
       expect_equal(captured$overlap_threshold, 0.5)
       expect_equal(captured$method, "intersection")
+      expect_equal(captured$overlap_basis, "smaller")
       expect_equal(s4h_vertical_merge(harmonizer, list("a"), "pandas"), list("pd1", "pd2"))
       expect_equal(s4h_vertical_merge(harmonizer, list("a"), "data.frame"), list("r-pd1", "r-pd2"))
       expect_error(
@@ -77,8 +100,8 @@ test_that("s4h_vertical_merge forwards arguments and converts output", {
 test_that("s4h_drop_nan_columns handles lists and single DataFrames", {
   ddf1 <- python_ddf("pd1")
   ddf2 <- python_ddf("pd2")
-  harmonizer_list <- list(drop_nan_columns = function(x) list(ddf1, ddf2))
-  harmonizer_one <- list(drop_nan_columns = function(x) ddf1)
+  harmonizer_list <- list(s4h_drop_nan_columns = function(x) list(ddf1, ddf2))
+  harmonizer_one <- list(s4h_drop_nan_columns = function(x) ddf1)
 
   with_mocked_bindings(
     py_has_attr = function(x, name) identical(name, "compute"),
@@ -147,8 +170,7 @@ test_that("s4h_harmonize_dataframes handles converted Python dictionaries", {
 
 test_that("pandas-returning wrappers preserve or convert Python results", {
   harmonizer <- list(
-    s4h_compare_with_dict = function(ddfs) "py_compare",
-    s4h_join_data = function(ddfs) "py_join"
+    s4h_compare_with_dict = function(ddfs) "py_compare"
   )
 
   with_mocked_bindings(
@@ -157,8 +179,6 @@ test_that("pandas-returning wrappers preserve or convert Python results", {
     {
       expect_equal(s4h_compare_with_dict(harmonizer, list("a"), TRUE), "r-py_compare")
       expect_equal(s4h_compare_with_dict(harmonizer, list("a"), FALSE), "py_compare")
-      expect_equal(s4h_join_data(harmonizer, list("a"), TRUE), "r-py_join")
-      expect_equal(s4h_join_data(harmonizer, list("a"), FALSE), "py_join")
     }
   )
 })

@@ -66,6 +66,8 @@ test_that("s4h_get_classifier returns the Python object", {
     .package = "socio4healthR",
     {
       expect_equal(s4h_get_classifier("model"), "classifier:model")
+      expect_equal(s4h_get_classifier(),
+                   "classifier:dirreno/harmonize_bert_finetuned_classifier")
     }
   )
 })
@@ -106,6 +108,8 @@ test_that("s4h_classify_rows validates columns and converts", {
           )
           expect_equal(s4h_classify_rows(data, "a"), "r_res")
           expect_equal(captured$col1, "a")
+          expect_equal(captured$MODEL_PATH,
+                       "dirreno/harmonize_bert_finetuned_classifier")
           expect_null(captured$col2)
           expect_null(captured$col3)
           expect_equal(s4h_classify_rows(data, "a", "b"), "r_res")

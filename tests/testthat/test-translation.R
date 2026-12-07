@@ -7,7 +7,7 @@ test_that("the Intel profile is restricted to Intel macOS and keeps all features
   profile <- .s4h_python_requirements("Darwin", "x86_64")
   expect_equal(profile$python_version, "==3.12.*")
   expect_equal(profile$packages, c(
-    "socio4health[ml,geo]==1.0.12",
+    "socio4health==1.1.0", "socio4health-core==1.1.0",
     "Scrapy==2.14.1", "Twisted==24.11.0", "pandas>=2,<3",
     "numpy==1.26.4", "pyarrow==25.0.1", "transformers==4.57.6",
     "sentencepiece==0.2.2",

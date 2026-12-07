@@ -1,7 +1,7 @@
 test_that("s4h_get_data_info_enum lists supported enums", {
   expect_equal(
     s4h_get_data_info_enum(),
-    c("CountryEnum", "NameEnum", "BraColnamesEnum", "BraColspecsEnum")
+    c("BraColnamesEnum", "BraColspecsEnum")
   )
   expect_error(
     s4h_get_data_info_enum(member = "PNADC"),
@@ -9,7 +9,7 @@ test_that("s4h_get_data_info_enum lists supported enums", {
   )
   expect_error(s4h_get_data_info_enum("UnknownEnum"), "must be one of")
   expect_error(
-    s4h_get_data_info_enum("CountryEnum", character()),
+    s4h_get_data_info_enum("BraColnamesEnum", character()),
     "single non-empty string"
   )
 })
