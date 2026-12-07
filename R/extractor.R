@@ -45,6 +45,8 @@ s4h_get_default_data_dir <- function() {
 #'   have been extracted.
 #' @param on_bad_lines How to handle malformed CSV rows: \code{"warn"}
 #'   (default), \code{"error"}, or \code{"skip"}.
+#' @param file_pattern Regular expression for selecting local input files.
+#' @param cache_parquet Cache parsed text files as Parquet for faster rereads.
 #'
 #' @return Python `Extractor` object.
 #'
@@ -74,7 +76,9 @@ s4h_extractor <- function(input_path,
                           sheet_name = NULL,
                           geodriver = NULL,
                           delete_zip_after = FALSE,
-                          on_bad_lines = c("warn", "error", "skip")) {
+                          on_bad_lines = c("warn", "error", "skip"),
+                          file_pattern = NULL,
+                          cache_parquet = FALSE) {
   on_bad_lines <- match.arg(on_bad_lines)
   if (!is.character(input_path) || length(input_path) != 1L || is.na(input_path)) {
     stop("`input_path` must be a single character string.", call. = FALSE)
@@ -83,6 +87,10 @@ s4h_extractor <- function(input_path,
       is.na(delete_zip_after)) {
     stop("`delete_zip_after` must be TRUE or FALSE.", call. = FALSE)
   }
+  if (!is.logical(cache_parquet) || length(cache_parquet) != 1L ||
+      is.na(cache_parquet)) {
+    stop("`cache_parquet` must be TRUE or FALSE.", call. = FALSE)
+  }
 
   mod <- .s4h_get_module()
   extractor_cls <- mod$Extractor
@@ -90,12 +98,12 @@ s4h_extractor <- function(input_path,
   extractor_cls(
     input_path  = input_path,
     depth       = depth,
-    down_ext    = down_ext,
+    down_ext    = if (is.null(down_ext)) NULL else as.list(down_ext),
     output_path = output_path,
-    key_words   = key_words,
+    key_words   = if (is.null(key_words)) NULL else as.list(key_words),
     encoding    = encoding,
     is_fwf      = is_fwf,
-    colnames    = colnames,
+    colnames    = if (is.null(colnames)) NULL else as.list(colnames),
     colspecs    = colspecs,
     sep         = sep,
     ddtype      = ddtype,
@@ -104,7 +112,9 @@ s4h_extractor <- function(input_path,
     sheet_name       = sheet_name,
     geodriver        = geodriver,
     delete_zip_after = delete_zip_after,
-    on_bad_lines     = on_bad_lines
+    on_bad_lines     = on_bad_lines,
+    file_pattern     = file_pattern,
+    cache_parquet    = cache_parquet
   )
 }
 
