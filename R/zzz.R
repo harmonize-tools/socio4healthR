@@ -1,4 +1,5 @@
 .s4h_modules <- new.env(parent = emptyenv())
+.s4h_python_version <- "1.1.0"
 
 .s4h_prefer_managed_python <- function() {
   if (!isTRUE(getOption("socio4healthR.use_managed_python", TRUE)) ||
@@ -24,7 +25,7 @@
   if (.s4h_is_macos_intel(sysname, arch)) {
     return(list(
       packages = c(
-        "socio4health[ml,geo]==1.0.12",
+        "socio4health==1.1.0", "socio4health-core==1.1.0",
         "Scrapy==2.14.1", "Twisted==24.11.0", "pandas>=2,<3",
         "numpy==1.26.4", "pyarrow==25.0.1", "transformers==4.57.6",
         "sentencepiece==0.2.2",
@@ -38,16 +39,14 @@
 
   list(
     packages = c(
-      # The published scraping extra pins 2.11.1, unlike upstream requirements.txt.
-      "socio4health[ml,geo]>=1.0.11,<2",
-      "Scrapy==2.14.1",
-      "Twisted<25.0",
+      "socio4health==1.1.0",
+      "socio4health-core==1.1.0",
       "pandas>=2,<3",
       "torch==2.8.0; sys_platform == 'win32'",
       "torchvision==0.23.0; sys_platform == 'win32'",
       "torchaudio==2.8.0; sys_platform == 'win32'"
     ),
-    python_version = ">=3.10,<4"
+    python_version = "==3.12.*"
   )
 }
 
@@ -60,6 +59,9 @@
 }
 
 .s4h_get_module <- function(module = "socio4health") {
+  if (module != "socio4health") {
+    .s4h_get_module("socio4health")
+  }
   if (exists(module, envir = .s4h_modules, inherits = FALSE)) {
     return(get(module, envir = .s4h_modules, inherits = FALSE))
   }
@@ -77,6 +79,23 @@
     }
   )
 
+  if (module == "socio4health") {
+    installed_version <- tryCatch(
+      as.character(reticulate::py_to_r(imported$`__version__`)),
+      error = function(e) character()
+    )
+    if (length(installed_version) != 1L || is.na(installed_version)) {
+      installed_version <- "unknown"
+    }
+    if (!identical(installed_version, .s4h_python_version)) {
+      stop(
+        "socio4healthR requires socio4health Python ", .s4h_python_version,
+        "; the active Python environment has ", installed_version,
+        ". Restart R and use the managed Python environment, or install the required version in the selected environment.",
+        call. = FALSE
+      )
+    }
+  }
   assign(module, imported, envir = .s4h_modules)
   imported
 }
