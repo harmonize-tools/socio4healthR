@@ -40,6 +40,15 @@ s4h_standardize_dict <- function(raw_dict) {
     c("question", "variable_name", "description", "value"),
     "raw_dict"
   )
+  # Excel readers infer logical columns when every cell is empty. Convert
+  # these to numeric NA so reticulate preserves missingness instead of False.
+  empty_logical <- vapply(
+    raw_dict,
+    function(x) is.logical(x) && all(is.na(x)),
+    logical(1)
+  )
+  raw_dict[empty_logical] <- lapply(raw_dict[empty_logical], as.numeric)
+
   utils_mod <- .s4h_get_module("socio4health.utils.harmonizer_utils")
   df_py <- reticulate::r_to_py(raw_dict)
   res <- utils_mod$s4h_standardize_dict(df_py)

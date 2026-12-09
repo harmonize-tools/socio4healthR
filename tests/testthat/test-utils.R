@@ -29,6 +29,28 @@ test_that("s4h_standardize_dict validates required input and converts", {
   )
 })
 
+test_that("dictionary conversion preserves empty columns without changing real logical values", {
+  local_mocked_bindings(
+    .s4h_get_module = function(...) list(s4h_standardize_dict = identity)
+  )
+  local_mocked_bindings(r_to_py = identity, py_to_r = identity,
+                       .package = "reticulate")
+  raw <- data.frame(
+    question = c("Question", NA_character_, NA_character_),
+    variable_name = c("V1", NA_character_, NA_character_),
+    description = c(NA, NA, NA),
+    value = c(NA, NA, NA),
+    flag = c(TRUE, FALSE, NA)
+  )
+  original <- raw
+  result <- s4h_standardize_dict(raw)
+  expect_identical(result$description, rep(NA_real_, 3))
+  expect_identical(result$value, rep(NA_real_, 3))
+  expect_identical(result$flag, raw$flag)
+  expect_identical(result$question, raw$question)
+  expect_identical(raw, original)
+})
+
 test_that("s4h_translate_column validates column and converts", {
   local_mocked_bindings(.s4h_prepare_translation = function(...) invisible(NULL))
   fake_module <- list(s4h_translate_column = function(...) "py_res")
