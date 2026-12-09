@@ -178,7 +178,8 @@ filtered_ddfs <- s4h_data_selector(
 )
 ```
 
-Finally, we can **join** the filtered dataframes into a **single dataframe** using the `s4h_join_data` method. This method combines the data from the **filtered dataframes** into a **single dataframe**, aligning the columns based on their names. The resulting dataframe will contain all the columns that are present in the filtered dataframes, and it will be ready for further analysis or **export** as a `CSV` file.
+Finally, materialize the first selected DataFrame returned by
+`s4h_data_selector()` for analysis and export.
 
 ```{r join-data}
 joined_df <- reticulate::py_to_r(filtered_ddfs[[1L]]$compute())
