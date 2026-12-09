@@ -46,7 +46,7 @@
       "torchvision==0.23.0; sys_platform == 'win32'",
       "torchaudio==2.8.0; sys_platform == 'win32'"
     ),
-    python_version = "==3.12.*"
+    python_version = ">=3.10,<3.14"
   )
 }
 

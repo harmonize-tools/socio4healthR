@@ -21,7 +21,7 @@ test_that("Python requirements are declared without initializing Python", {
           "torchaudio==2.8.0; sys_platform == 'win32'"
         )
       )
-      expect_equal(captured$python_version, "==3.12.*")
+      expect_equal(captured$python_version, ">=3.10,<3.14")
     }
   )
 })
@@ -154,7 +154,7 @@ test_that(".s4h_get_module rejects a different Python release", {
 test_that(".s4h_check_python distinguishes pending and initialized environments", {
   manifest <- list(
     packages = c("socio4health==1.1.0", "socio4health-core==1.1.0"),
-    python_version = "==3.12.*"
+    python_version = ">=3.10,<3.14"
   )
 
   with_mocked_bindings(
