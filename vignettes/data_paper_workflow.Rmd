@@ -1,0 +1,717 @@
+---
+title: "Data paper: how the harmonized dataset was built (2007, 2016, 2024)"
+author: "socio4healthR authors"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Data paper: how the harmonized dataset was built}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  eval = FALSE,
+  fig.width = 10,
+  fig.height = 6
+)
+```
+
+<img src="https://raw.githubusercontent.com/harmonize-tools/socio4health/main/docs/source/_static/image.png" alt="image info" height="100" width="100"/>
+
+**R implementation note:** This vignette is the R version of the Python notebook
+[`data_paper/data_paper_workflow.ipynb`](https://github.com/harmonize-tools/socio4health/blob/main/data_paper/data_paper_workflow.ipynb).
+The steps and outputs are the same. Three things differ:
+
+- The record tables are large, so they stay as pandas DataFrames, handled
+  through `reticulate`. Only the small tables (`report`, `shares`,
+  `checks`) become R data.frames.
+- `s4h_build_records()` processes one year at a time (`workers = 1`), because
+  Python multiprocessing is not reliable when Python is embedded in R.
+- The exploration reads the exported DuckDB file with the Python `duckdb`
+  module installed with socio4health, and draws the plots with `ggplot2`
+  and the maps with `sf`.
+
+The code is displayed but not run when this vignette is built, because it needs
+the raw survey files. To run it, set the paths in the configuration chunk and
+change `eval = FALSE` to `eval = TRUE` in the setup chunk.
+
+This vignette builds the data paper dataset from household surveys of four countries with socio4health, for three distant years: 2007, 2016 and 2024.
+
+| Survey | Country | Subnational unit | Years |
+|---|---|---|---|
+| GEIH (DANE) | Colombia | Department | 2007, 2016, 2024 |
+| ENAHO (INEI) | Peru | Department | 2007, 2016, 2024 |
+| PNAD (IBGE) | Brazil | State | 2007 |
+| PNAD Contínua (IBGE) | Brazil | State | 2016, 2024 |
+| ENHOGAR (ONE) | Dominican Republic | Region | 2007, 2016, 2024 |
+
+Steps:
+
+1. Configuration
+2. Survey definitions and harmonization rules
+3. Build household and person records for each survey-year
+4. Check the records and compute weighted shares per subnational unit
+5. Export the tables
+6. Exploration
+
+Outputs: `households`, `persons` (one row per record, harmonized codes and weight), `shares` (weighted share of each category per unit and year) and `codebook`.
+
+## 1. Configuration
+
+Set `DATA_ROOT` to the folder with the raw survey files (or use the `S4H_DATA_ROOT` environment variable), and `MAPPINGS_DIR` to the `data_paper` folder of the [socio4health repository](https://github.com/harmonize-tools/socio4health/tree/main/data_paper), which contains `surveys.json` and the `mapping/` folder (or use `S4H_MAPPINGS_DIR`).
+
+The survey definitions use `derive_from_rules`, which is in socio4health on GitHub main but not in PyPI 1.1.0. Before loading socio4healthR, point `reticulate` to a Python environment where socio4health was installed from GitHub (or from a local checkout, e.g. `pip install -e .`):
+
+```{r python-setup}
+options(socio4healthR.use_managed_python = FALSE)
+Sys.setenv(RETICULATE_PYTHON = "path/to/socio4health/.venv/Scripts/python.exe")
+```
+
+```{r configuration}
+library(socio4healthR)
+library(reticulate)
+
+DATA_ROOT <- Sys.getenv("S4H_DATA_ROOT", "path/to/raw/surveys")
+MAPPINGS_DIR <- Sys.getenv("S4H_MAPPINGS_DIR", "path/to/socio4health/data_paper")
+OUTPUT_DIR <- Sys.getenv("S4H_OUTPUT_DIR",
+                         file.path(DATA_ROOT, "OUTPUT_data_paper_2007_2016_2024"))
+YEARS_TO_RUN <- c(2007L, 2016L, 2024L)
+SURVEYS_TO_RUN <- c("GEIH", "ENAHO", "PNAD", "PNADC", "ENHOGAR")  # Brazil: PNAD up to 2015, PNAD Contínua after
+RESUME <- TRUE          # reuse finished years
+CACHE_PARQUET <- TRUE   # text files are converted once to Parquet next to the raw files: the first run
+                        # is slower and uses more disk, later runs skip parsing the text
+EXPORT_FORMATS <- c("csv", "parquet", "duckdb")  # CSV only for `shares` and `codebook` (records are too large)
+
+DUCKDB_FILE <- file.path(OUTPUT_DIR, "socio4health_data_paper.duckdb")
+dir.create(OUTPUT_DIR, recursive = TRUE, showWarnings = FALSE)
+
+# Python objects used below: pandas for the record tables, and a helper that
+# converts a Python value to R (and leaves R values as they are)
+pd <- import("pandas", convert = FALSE)
+py <- function(x) if (inherits(x, "python.builtin.object")) py_to_r(x) else x
+`%||%` <- function(x, y) if (is.null(x)) y else x
+
+SOCIO4HEALTH_VERSION <- py(import("socio4health", convert = FALSE)$`__version__`)
+cat("socio4health", SOCIO4HEALTH_VERSION, "| data:", DATA_ROOT, "| output:", OUTPUT_DIR, "\n")
+```
+
+## 2. Survey definitions
+
+- `surveys.json`: raw files, keys, weights and rules of each survey.
+- `mapping/harmonized_mapping.json`: harmonized variables, their categories and the table each one belongs to.
+- `mapping/<survey>_mapping/` folders: for each survey, how raw columns map to harmonized variables (`column_mapping`) and how raw values map to harmonized codes (`value_mapping`).
+
+Household and person keys join variables from different modules into one row per household and one per person.
+
+```{r definitions}
+SURVEYS <- s4h_load_surveys(file.path(MAPPINGS_DIR, "surveys.json"), DATA_ROOT)
+
+# Tables, types and labels of the variables
+SCHEMA <- s4h_schema_from_json(file.path(MAPPINGS_DIR, "mapping", "harmonized_mapping.json"))
+VARIABLES <- py(SCHEMA$variables)
+HARMONIZED <- names(VARIABLES)
+HOUSEHOLD_VARS <- s4h_schema_variables_of(SCHEMA, "households")
+PERSON_VARS <- setdiff(s4h_schema_variables_of(SCHEMA, "persons"), HOUSEHOLD_VARS)  # AREA is in both tables
+NUMERIC_VARS <- Filter(function(v) s4h_schema_is_numeric(SCHEMA, v), HARMONIZED)   # numbers, not categories
+# Educational attainment is summarized for people this old or older (UNIVERSE in mapping/harmonized_mapping.json)
+EDUCATION_MIN_AGE <- s4h_schema_universe(SCHEMA, "P_EDUCATION")$P_AGE[[1]]
+
+# Codebook descriptions of the record columns, with the details of these surveys
+RECORD_COLUMNS <- py(import("socio4health.schema", convert = FALSE)$RECORD_COLUMNS)
+RECORD_COLUMNS$HOUSEHOLD_ID <- list(
+  "households, persons",
+  paste("Household identifier (survey keys joined with '-'); unique per survey and year.",
+        "Empty for persons of ENHOGAR 2006-2013, whose public files have no identifiers")
+)
+RECORD_COLUMNS$ADMIN_DIVISION <- list(
+  "households, persons",
+  paste("First-level unit code, the unit of the shares (Colombia and Peru:",
+        "department; Brazil: state; Dominican Republic: region)")
+)
+RECORD_COLUMNS$ADMIN_DIVISION_2 <- list(
+  "households, persons",
+  paste("Second-level unit code where available (Peru: district UBIGEO;",
+        "Brazil: state capital; Dominican Republic: province)")
+)
+ADMIN_COLS <- c("ADMIN_DIVISION", "ADMIN_DIVISION_2")
+
+survey_attr <- function(survey, name) py(py_get_attr(SURVEYS[[survey]], name))
+YEARS <- sapply(SURVEYS_TO_RUN, function(s) intersect(survey_attr(s, "years"), YEARS_TO_RUN),
+                simplify = FALSE)
+str(YEARS)
+```
+
+## 3. Build the records
+
+`s4h_build_records()` processes one survey-year at a time: it reads the raw files, applies the survey rules, renames and recodes to the harmonized codes, attaches the weights and builds one row per household and per person. Each year is saved to `OUTPUT_DIR/<SURVEY>/` and reused on later runs unless its rules or mappings changed, so if the run stops, run the chunk again.
+
+```{r build}
+report <- dplyr::bind_rows(lapply(SURVEYS_TO_RUN, function(s) {
+  s4h_build_records(SURVEYS[[s]], SCHEMA, file.path(OUTPUT_DIR, s), years = YEARS[[s]],
+                    resume = RESUME, cache_parquet = CACHE_PARQUET)
+}))
+write.csv(report, file.path(OUTPUT_DIR, "run_report.csv"), row.names = FALSE, na = "")
+
+report_cols <- c("survey", "year", "status", "households", "persons", "seconds", "error")
+report[setdiff(report_cols, names(report))] <- NA   # up-to-date years have no counts
+report[report_cols]
+```
+
+## 4. Shares per subnational unit
+
+The records of all survey-years are stacked and checked (codes not in the codebook become 0, *Missing*; the checks are saved in `metadata.json`). Then the weighted share of each category is computed per unit and year; the categories of a variable, including *Missing*, add up to 1. `POPULATION` and `HOUSEHOLDS` are sums of weights (empty when the survey only has relative weights). Education is computed for people aged 25 and over.
+
+```{r shares}
+checks <- list()
+
+# Records of the years of this run (written now or up to date), checked year by year.
+# The result is a pandas DataFrame.
+stack <- function(level, id_col) {
+  done <- report[report$status %in% c("ok", "up to date"), ]
+  parts <- list()
+  for (i in seq_len(nrow(done))) {
+    survey <- done$survey[i]
+    year <- as.integer(done$year[i])
+    folder <- file.path(OUTPUT_DIR, survey, level, year)
+    if (dir.exists(folder)) {
+      checked <- s4h_check_records(pd$read_parquet(folder), SCHEMA, c("YEAR", id_col),
+                                   as_data_frame = FALSE)   # unknown codes -> 0
+      summary <- checked$summary
+      invalid <- unlist(summary[["codes not in codebook"]])
+      summary[["codes not in codebook"]] <- NULL
+      checks[[length(checks) + 1L]] <<- c(
+        list(table = level, survey = survey, year = year), summary,
+        list(`codes not in codebook -> 0` = if (length(invalid)) {
+          paste0(names(invalid), " (", invalid, ")", collapse = ", ")
+        } else "-")
+      )
+      parts[[length(parts) + 1L]] <- checked$data
+    }
+  }
+  df <- pd$concat(parts, ignore_index = TRUE)
+  for (column in c("COUNTRY", "SURVEY", "ADMIN_LEVEL", ADMIN_COLS)) {
+    py_set_item(df, column, py_get_item(df, column)$astype("string"))
+  }
+  df
+}
+
+rows_of <- function(df, survey) py_get_item(df, py_get_item(df, "SURVEY")$eq(survey))
+has_survey <- function(df, survey) py(py_get_item(df, "SURVEY")$eq(survey)$any())
+
+# Totals are left empty where the survey only published relative weights (WEIGHT_TYPE)
+unit_shares <- function(survey) {
+  group <- survey_attr(survey, "group_col")
+  tables <- list(households = rows_of(households, survey), persons = rows_of(persons, survey))
+  out <- s4h_shares(tables, SCHEMA, by = c("YEAR", group))
+  names(out)[names(out) == group] <- "ADMIN_DIVISION"
+  out$COUNTRY <- survey_attr(survey, "country")
+  out$SURVEY <- survey
+  out$ADMIN_LEVEL <- group
+  out
+}
+
+households <- stack("households", "HOUSEHOLD_ID")
+persons <- stack("persons", "PERSON_ID")
+checks <- dplyr::bind_rows(checks)
+
+shares <- dplyr::bind_rows(lapply(Filter(function(s) has_survey(households, s), SURVEYS_TO_RUN),
+                                  unit_shares))
+key_cols <- c("COUNTRY", "SURVEY", "YEAR", "ADMIN_LEVEL", "ADMIN_DIVISION", "POPULATION", "HOUSEHOLDS")
+shares <- shares[c(key_cols, sort(setdiff(names(shares), key_cols)))]
+for (column in c("COUNTRY", "SURVEY", "ADMIN_LEVEL", "ADMIN_DIVISION")) {
+  shares[[column]] <- as.character(shares[[column]])
+}
+
+# Check: the categories of each variable add up to 1
+not_one <- vapply(setdiff(HARMONIZED, NUMERIC_VARS), function(v) {
+  columns <- names(shares)[startsWith(names(shares), paste0(v, "_")) &
+                             !endsWith(names(shares), "_mean")]
+  if (!length(columns)) return(0L)
+  values <- as.matrix(shares[columns])
+  total <- rowSums(values, na.rm = TRUE)
+  total[rowSums(!is.na(values)) == 0] <- NA
+  sum(abs(total - 1) > 1e-6, na.rm = TRUE)
+}, integer(1))
+cat("variables not adding up to 1:",
+    if (any(not_one > 0)) paste0(names(not_one)[not_one > 0], " (", not_one[not_one > 0], ")",
+                                 collapse = ", ") else "none", "\n")
+dim(shares)
+head(shares)
+```
+
+## 5. Export
+
+The four tables are written to DuckDB and Parquet; `shares` and `codebook` also to CSV. `metadata.json` stores the version, years and checks of the run.
+
+```{r export}
+if (exists("con")) {   # the exploration chunks keep the database open (read-only), which blocks writing it
+  invisible(con$close())
+}
+
+codebook <- SCHEMA$codebook(RECORD_COLUMNS)   # pandas DataFrame, keeps the integer codes
+
+written <- list()
+if ("duckdb" %in% EXPORT_FORMATS) {
+  written$duckdb <- s4h_export(list(households = households, persons = persons,
+                                    shares = shares, codebook = codebook),
+                               DUCKDB_FILE, format = "duckdb", overwrite = TRUE)
+}
+if ("parquet" %in% EXPORT_FORMATS) {
+  written$parquet <- c(
+    s4h_export(list(households = households, persons = persons), file.path(OUTPUT_DIR, "parquet"),
+               overwrite = TRUE, partition_on = "SURVEY"),
+    s4h_export(list(shares = shares, codebook = codebook), file.path(OUTPUT_DIR, "parquet"),
+               overwrite = TRUE)
+  )
+}
+if ("csv" %in% EXPORT_FORMATS) {
+  written$csv <- s4h_export(list(shares = shares, codebook = codebook), file.path(OUTPUT_DIR, "csv"),
+                            format = "csv", overwrite = TRUE)
+}
+
+processed <- Filter(function(s) has_survey(households, s), SURVEYS_TO_RUN)
+universes <- Filter(length, sapply(HARMONIZED, function(v) s4h_schema_universe(SCHEMA, v),
+                                   simplify = FALSE))
+not_processed <- report[report$status %in% c("failed", "no data"), c("survey", "year", "status")]
+jsonlite::write_json(list(
+  created = format(Sys.time(), "%Y-%m-%dT%H:%M:%S+00:00", tz = "UTC"),
+  socio4health_version = SOCIO4HEALTH_VERSION,
+  years = YEARS_TO_RUN,
+  universes = universes,
+  surveys = sapply(processed, function(s) list(
+    country = survey_attr(s, "country"),
+    shares_unit = survey_attr(s, "group_col"),
+    years = sort(checks$year[checks$table == "households" & checks$survey == s]),
+    fingerprint = s4h_fingerprint(SURVEYS[[s]], SCHEMA)
+  ), simplify = FALSE),
+  not_processed = not_processed,
+  checks = checks,
+  outputs = lapply(written, as.list)
+), file.path(OUTPUT_DIR, "metadata.json"), auto_unbox = TRUE, pretty = TRUE, null = "null", na = "null")
+
+data.frame(records = c(households = py_len(households), persons = py_len(persons),
+                       shares = nrow(shares), codebook = py_len(codebook)))
+```
+
+## 6. Exploration
+
+A quick look at the exported tables. All proportions are weighted with `WEIGHT`.
+
+### Sample size
+
+```{r exploration-setup}
+library(ggplot2)
+
+duckdb <- import("duckdb", convert = FALSE)
+con <- duckdb$connect(DUCKDB_FILE, read_only = TRUE)
+sql <- function(query) py_to_r(con$sql(query)$df())
+
+COUNTRY <- c(COL = "Colombia", PER = "Peru", BRA = "Brazil", DOM = "Dominican Rep.")
+COUNTRY_COLORS <- setNames(c("#1f77b4", "#ff7f0e", "#2ca02c", "#d62728"), COUNTRY)  # same in every plot
+TITLES <- c(  # short title of each variable in the plots; the others use their DESCRIPTION in harmonized_mapping.json
+  AREA = "Area of residence", H_TYPE = "Type of dwelling", H_WALLS = "Wall material",
+  H_FLOOR = "Floor material", H_ROOF = "Roof material", H_ELECTRICITY = "Access to electricity",
+  H_SANITARY = "Sanitation", H_GARBAGE = "Garbage disposal", H_WATER = "Water supply",
+  H_COOK = "Cooking fuel", H_PROPERTY = "Housing tenure", P_LITERACY = "Literacy", P_SEX = "Sex",
+  P_ETHNIC = "Ethnic self-identification", P_EDUCATION = "Educational attainment"
+)
+
+table_of <- function(variable) if (variable %in% HOUSEHOLD_VARS) "households" else "persons"
+
+# SQL conditions for the population a variable refers to (e.g. education: ages 25 and over)
+universe <- function(variable) {
+  limits <- s4h_schema_universe(SCHEMA, variable)
+  unlist(lapply(names(limits), function(column) {
+    low <- limits[[column]][[1]]
+    high <- limits[[column]][[2]]
+    c(if (!is.null(low)) paste(column, ">=", low), if (!is.null(high)) paste(column, "<=", high))
+  }))
+}
+
+# Short title and the population it refers to, e.g. 'Literacy (persons aged 15+)'
+title_of <- function(variable) {
+  name <- if (variable %in% names(TITLES)) TITLES[[variable]] else
+    trimws(VARIABLES[[variable]]$DESCRIPTION %||% "")
+  if (!nzchar(name)) name <- variable
+  low <- s4h_schema_universe(SCHEMA, variable)$P_AGE[[1]]
+  sprintf("%s (%s%s)", name, table_of(variable), if (!is.null(low)) paste0(" aged ", low, "+") else "")
+}
+
+# Column of the `shares` table with the share of a category, e.g. H_WATER_Piped_inside_dwelling
+share_column <- function(variable, category) {
+  paste0(variable, "_", gsub("^_+|_+$", "", gsub("[^0-9A-Za-z]+", "_", category)))
+}
+
+# Code of a category label
+code_of <- function(variable, category, ignore_case = FALSE) {
+  labels <- unlist(s4h_schema_labels(SCHEMA, variable))
+  match <- if (ignore_case) tolower(labels) == tolower(category) else labels == category
+  if (!any(match)) stop("no category '", category, "' in ", variable, call. = FALSE)
+  names(labels)[match][[1]]
+}
+
+sizes <- sql("
+  SELECT SURVEY, 'households' AS records, YEAR, COUNT(*) AS n FROM households GROUP BY ALL
+  UNION ALL
+  SELECT SURVEY, 'persons', YEAR, COUNT(*) FROM persons GROUP BY ALL
+")
+sizes <- reshape(sizes[order(sizes$YEAR), ], idvar = c("SURVEY", "records"), timevar = "YEAR",
+                 direction = "wide")
+sizes[order(sizes$SURVEY, sizes$records), ]
+```
+
+### Coverage
+
+Share of records with a valid value (not missing, not code 0) for each variable and survey-year. Zero means the variable is not collected or not mapped that year.
+
+```{r coverage, fig.height = 6}
+coverage_of <- function(level) {
+  present <- sql(paste("DESCRIBE", level))$column_name
+  variables <- Filter(function(v) table_of(v) == level, HARMONIZED)
+  expressions <- vapply(variables, function(v) {
+    if (v %in% present) sprintf("AVG(CASE WHEN %s IS NOT NULL AND %s <> 0 THEN 1 ELSE 0 END) AS %s", v, v, v)
+    else sprintf("0.0 AS %s", v)
+  }, character(1))
+  sql(sprintf("SELECT SURVEY, YEAR, %s FROM %s GROUP BY ALL", paste(expressions, collapse = ", "), level))
+}
+
+coverage <- merge(coverage_of("households"), coverage_of("persons"), by = c("SURVEY", "YEAR"), all = TRUE)
+coverage[is.na(coverage)] <- 0
+coverage <- coverage[order(coverage$SURVEY, coverage$YEAR), ]
+covered <- intersect(HARMONIZED, names(coverage))
+coverage_long <- data.frame(
+  survey_year = factor(rep(paste(coverage$SURVEY, coverage$YEAR), times = length(covered)),
+                       levels = paste(coverage$SURVEY, coverage$YEAR)),
+  variable = factor(rep(covered, each = nrow(coverage)), levels = rev(covered)),
+  value = unlist(coverage[covered], use.names = FALSE)
+)
+
+ggplot(coverage_long, aes(survey_year, variable, fill = value)) +
+  geom_tile() +
+  scale_fill_distiller(palette = "Blues", direction = 1, limits = c(0, 1),
+                       labels = scales::percent, name = "records with a value") +
+  labs(x = NULL, y = NULL, title = "Coverage of the harmonized variables") +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1))
+```
+
+### Summary per country and year
+
+Households and persons in the sample, and the estimated number of households and population (sum of weights, only for surveys with expansion weights).
+
+```{r summary}
+# Records and estimated total (sum of weights, in millions; only for expansion weights) per country and year
+totals <- function(level) {
+  sql(sprintf("
+    SELECT COUNTRY, YEAR, COUNT(*) AS %1$s,
+           CASE WHEN ANY_VALUE(WEIGHT_TYPE) = 'expansion' THEN ROUND(SUM(WEIGHT) / 1e6, 2) END
+             AS est_%1$s_millions
+    FROM %1$s GROUP BY ALL
+  ", level))
+}
+
+summary_table <- merge(totals("households"), totals("persons"), by = c("COUNTRY", "YEAR"), all = TRUE)
+summary_table$COUNTRY <- unname(COUNTRY[summary_table$COUNTRY])
+summary_table <- summary_table[order(summary_table$COUNTRY, summary_table$YEAR), ]
+rownames(summary_table) <- NULL
+summary_table
+```
+
+### Distributions
+
+Weighted share of each category by country and year (education: ages 25 and over). *Missing* is shown in gray.
+
+```{r distributions, fig.height = 4}
+SHOW <- c("AREA", "H_WATER", "H_SANITARY", "H_FLOOR", "H_COOK", "P_LITERACY", "P_EDUCATION", "P_ETHNIC")
+# Same rows in every panel; empty bar: no data that year
+ROWS <- paste(rep(COUNTRY, each = length(YEARS_TO_RUN)), YEARS_TO_RUN)
+
+for (variable in SHOW) {
+  filters <- c(sprintf("%s IS NOT NULL", variable), "WEIGHT IS NOT NULL", universe(variable))
+  d <- sql(sprintf("
+    SELECT COUNTRY, YEAR, %s AS code, SUM(WEIGHT) AS w
+    FROM %s WHERE %s GROUP BY ALL
+  ", variable, table_of(variable), paste(filters, collapse = " AND ")))
+  d$share <- d$w / ave(d$w, d$COUNTRY, d$YEAR, FUN = sum)
+  d$row <- factor(paste(COUNTRY[d$COUNTRY], d$YEAR), levels = rev(ROWS))
+
+  labels <- s4h_schema_labels(SCHEMA, variable)
+  codes <- sort(unique(d$code))
+  codes <- c(codes[codes != 0], codes[codes == 0])   # Missing last
+  category_names <- ifelse(codes == 0, "Missing", vapply(as.character(codes), function(code) {
+    substr(as.character(labels[[code]] %||% code), 1, 30)
+  }, character(1)))
+  d$category <- factor(category_names[match(d$code, codes)], levels = unique(category_names))
+  colors <- setNames(grDevices::palette.colors(length(codes), "Tableau 10", recycle = TRUE),
+                     category_names)
+  colors[category_names == "Missing"] <- "lightgray"
+
+  print(
+    ggplot(d, aes(share, row, fill = category)) +
+      geom_col(width = 0.75, position = position_stack(reverse = TRUE)) +
+      scale_y_discrete(limits = rev(ROWS), drop = FALSE) +
+      scale_x_continuous(labels = scales::percent, limits = c(0, 1.0001), expand = c(0, 0)) +
+      scale_fill_manual(values = colors, name = NULL) +
+      labs(x = NULL, y = NULL, title = title_of(variable)) +
+      theme_minimal() +
+      theme(axis.text.y = element_text(size = 8))
+  )
+}
+```
+
+### Subnational variation
+
+Each dot is a unit of the `shares` table in one year: departments (Colombia and Peru), states (Brazil) and regions (Dominican Republic). The black line is the median unit. Shares are among records with an answer. Choose the variables and categories in `INDICATORS`.
+
+```{r subnational, fig.height = 9}
+INDICATORS <- list(  # (variable, category) of each panel
+  c("AREA", "Urban"),
+  c("H_WATER", "Piped inside dwelling"),
+  c("H_ELECTRICITY", "Yes"),
+  c("P_EDUCATION", "University and later completed")
+)
+ROW_KEYS <- expand.grid(year = YEARS_TO_RUN, country = names(COUNTRY), stringsAsFactors = FALSE)
+ROW_KEYS <- ROW_KEYS[c("country", "year")]   # same rows in every panel; empty row: no data that year
+ROW_LABELS <- paste(COUNTRY[ROW_KEYS$country], ROW_KEYS$year)
+s <- sql("SELECT * FROM shares")
+set.seed(0)   # vertical jitter so the dots do not overlap
+
+points <- list()
+medians <- list()
+for (indicator in INDICATORS) {
+  variable <- indicator[[1]]
+  category <- indicator[[2]]
+  column <- share_column(variable, category)
+  missing <- paste0(variable, "_Missing")
+  panel <- sprintf("%s\nshare: %s", title_of(variable), category)
+  for (row in seq_len(nrow(ROW_KEYS))) {
+    d <- s[s$COUNTRY == ROW_KEYS$country[row] & s$YEAR == ROW_KEYS$year[row], ]
+    if (!column %in% names(d) || all(is.na(d[[column]]))) next
+    v <- as.numeric(d[[column]])
+    v[is.na(v)] <- 0
+    if (missing %in% names(d)) {   # share among records with an answer
+      m <- as.numeric(d[[missing]])
+      m[is.na(m)] <- 0
+      v <- v / (1 - m)
+    }
+    country <- unname(COUNTRY[ROW_KEYS$country[row]])
+    points[[length(points) + 1L]] <- data.frame(panel = panel, country = country, value = v,
+                                                y = row + stats::runif(length(v), -0.25, 0.25))
+    medians[[length(medians) + 1L]] <- data.frame(panel = panel, value = stats::median(v), y = row)
+  }
+}
+points <- do.call(rbind, points)
+medians <- do.call(rbind, medians)
+panels <- unique(points$panel)   # panels in the order of INDICATORS
+points$panel <- factor(points$panel, levels = panels)
+medians$panel <- factor(medians$panel, levels = panels)
+
+ggplot(points, aes(value, y)) +
+  geom_hline(yintercept = seq(length(YEARS_TO_RUN), nrow(ROW_KEYS) - 1, by = length(YEARS_TO_RUN)) + 0.5,
+             color = "lightgray", linewidth = 0.3) +   # line between countries
+  geom_point(aes(color = country), size = 1.3, alpha = 0.8) +
+  geom_segment(data = medians, aes(x = value, xend = value, y = y - 0.35, yend = y + 0.35),
+               color = "black", linewidth = 0.9) +
+  facet_wrap(~panel, ncol = 2) +
+  scale_y_reverse(breaks = seq_len(nrow(ROW_KEYS)), labels = ROW_LABELS,
+                  limits = c(nrow(ROW_KEYS) + 0.5, 0.5), expand = c(0, 0)) +
+  scale_x_continuous(labels = scales::percent, limits = c(-0.02, 1.02)) +
+  scale_color_manual(values = COUNTRY_COLORS, guide = "none") +
+  labs(x = NULL, y = NULL, title = "Subnational variation (each dot is a unit)") +
+  theme_minimal() +
+  theme(panel.grid.major.y = element_blank(), panel.grid.minor = element_blank(),
+        axis.text.y = element_text(size = 7), strip.text = element_text(hjust = 0))
+```
+
+### Maps
+
+Value of one variable per subnational unit, one row of maps per year (latest first): the share of a category among records with an answer, or the weighted mean for a numeric variable such as `P_AGE`. All countries and years share the same color scale: 0-100% for shares, the range of the values for numeric variables. Boundaries come from `data_paper_shapefiles.zip` (in `DATA_ROOT`) and are cached in `OUTPUT_DIR/boundaries/`. Gray units have no data. The table below the map gives the unit codes (`ADMIN_DIVISION`) with the lowest and highest value in each country and year.
+
+Units: departments (Colombia and Peru), states (Brazil) and regions (Dominican Republic). Each one is a level at which its survey is representative.
+
+- **Peru**: ENAHO is representative by department. `ADMIN_DIVISION` is the department (the first two digits of the district `UBIGEO`, kept in `ADMIN_DIVISION_2`).
+- **Brazil**: each state is colored with the estimate from all its households (`UF`), the unit of the `shares` table. The state capital (`Capital`, in `ADMIN_DIVISION_2`, coded with the state's number) describes only the capital city and must not be drawn on the state's polygon.
+
+```{r boundaries}
+SHAPEFILES <- file.path(DATA_ROOT, "data_paper_shapefiles.zip")
+REGIONS <- unlist(jsonlite::read_json(file.path(MAPPINGS_DIR, "mapping", "rd_mappings",
+                                                "region_mapping.json")))
+REGIONS <- setNames(as.character(REGIONS), names(REGIONS))
+BOUNDARIES <- list(   # shapefile, unit code of each polygon, merge polygons into units, simplification (degrees)
+  COL = list(stem = "colombia_municipios", code = function(g) g$DPTO_CCDGO, merge = TRUE, tolerance = 0.01),      # departments
+  PER = list(stem = "peru_distritos", code = function(g) substr(g$UBIGEO, 1, 2), merge = TRUE, tolerance = 0.01), # departments
+  PER_districts = list(stem = "peru_distritos", code = function(g) g$UBIGEO, merge = FALSE, tolerance = 0.003),   # districts
+  BRA = list(stem = "brasil_municipios", code = function(g) substr(g$CD_MUN, 1, 2), merge = TRUE, tolerance = 0.01), # states
+  DOM = list(stem = "dominicana_municipios", code = function(g) unname(REGIONS[sub("^0+", "", g$PROV)]),
+             merge = TRUE, tolerance = 0.01)                                                                    # regions
+)
+
+boundaries <- function(name) {
+  b <- BOUNDARIES[[name]]
+  cache <- file.path(OUTPUT_DIR, "boundaries", paste0(name, if (b$merge) "_units", ".gpkg"))
+  if (!file.exists(cache)) {
+    old <- suppressMessages(sf::sf_use_s2(FALSE))   # merge and simplify in degrees, as in the Python version
+    on.exit(suppressMessages(sf::sf_use_s2(old)), add = TRUE)
+    g <- sf::st_read(sprintf("/vsizip/%s/%s.shp", normalizePath(SHAPEFILES, winslash = "/"), b$stem),
+                     quiet = TRUE)
+    # same unit codes as the records: no leading zeros
+    g <- sf::st_sf(ADMIN_DIVISION = sub("^0+", "", as.character(b$code(g))),
+                   geometry = sf::st_make_valid(sf::st_geometry(g)))
+    if (b$merge) {
+      g <- dplyr::summarise(dplyr::group_by(g, ADMIN_DIVISION), .groups = "drop")
+    }
+    g <- suppressWarnings(sf::st_simplify(g, preserveTopology = TRUE, dTolerance = b$tolerance))
+    dir.create(dirname(cache), recursive = TRUE, showWarnings = FALSE)
+    sf::st_write(g, cache, quiet = TRUE)
+  }
+  sf::st_read(cache, quiet = TRUE)
+}
+
+shapes <- sapply(names(COUNTRY), boundaries, simplify = FALSE)
+units <- sql("SELECT DISTINCT COUNTRY, ADMIN_DIVISION FROM households WHERE ADMIN_DIVISION IS NOT NULL")
+unmatched <- sapply(names(COUNTRY), function(country) {
+  sort(setdiff(units$ADMIN_DIVISION[units$COUNTRY == country], shapes[[country]]$ADMIN_DIVISION))
+}, simplify = FALSE)
+unmatched <- Filter(length, unmatched)
+if (length(unmatched)) str(unmatched) else cat("units without a boundary: none\n")
+```
+
+```{r map, fig.height = 14, fig.width = 14}
+MAP_VARIABLE <- "H_WATER"                  # e.g. H_ELECTRICITY, P_EDUCATION, P_AGE
+MAP_CATEGORY <- "Piped inside dwelling"    # category label; ignored for numeric variables
+MAP_YEARS <- sort(YEARS_TO_RUN, decreasing = TRUE)   # one row of maps per year, latest first
+UNIT <- c(COL = "departments", PER = "departments", BRA = "states", DOM = "regions")
+
+level <- s4h_schema_levels(SCHEMA, MAP_VARIABLE)[[1]]
+filters <- c(sprintf("YEAR IN (%s)", paste(MAP_YEARS, collapse = ", ")), sprintf("%s IS NOT NULL", MAP_VARIABLE),
+             "WEIGHT IS NOT NULL", "ADMIN_DIVISION IS NOT NULL", universe(MAP_VARIABLE))
+numeric_map <- s4h_schema_is_numeric(SCHEMA, MAP_VARIABLE)
+if (numeric_map) {
+  value <- sprintf("SUM(%1$s * WEIGHT) / SUM(WEIGHT)", MAP_VARIABLE)
+  map_title <- sprintf("%s, weighted mean", MAP_VARIABLE)
+} else {
+  code <- code_of(MAP_VARIABLE, MAP_CATEGORY, ignore_case = TRUE)
+  filters <- c(filters, sprintf("%s <> 0", MAP_VARIABLE))   # share among records with an answer
+  value <- sprintf("COALESCE(SUM(WEIGHT) FILTER (WHERE %s = %s), 0) / SUM(WEIGHT)", MAP_VARIABLE, code)
+  map_title <- sprintf("%s: %s, share of %s", MAP_VARIABLE, MAP_CATEGORY, level)
+}
+
+values <- sql(sprintf("
+  SELECT COUNTRY, YEAR, ADMIN_DIVISION, %s AS value
+  FROM %s WHERE %s GROUP BY ALL
+", value, level, paste(filters, collapse = " AND ")))
+
+# Same color scale for every country and year: 0-100% for shares, so the lowest unit is not drawn white;
+# from the lowest to the highest value for numeric variables
+limits <- if (numeric_map) range(values$value, na.rm = TRUE) else c(0, 1)
+palette <- grDevices::hcl.colors(100, "Blues 3", rev = TRUE)
+fill_of <- function(v) {
+  i <- pmin(100, pmax(1, ceiling((v - limits[1]) / max(diff(limits), 1e-12) * 100)))
+  ifelse(is.na(v), "lightgray", palette[i])
+}
+
+n_years <- length(MAP_YEARS)
+n_countries <- length(COUNTRY)
+old_par <- par(no.readonly = TRUE)
+layout(cbind(matrix(seq_len(n_years * n_countries), n_years, n_countries, byrow = TRUE),
+             n_years * n_countries + 1L), widths = c(rep(1, n_countries), 0.25))
+par(oma = c(0, 0, 2, 0))
+for (year in MAP_YEARS) {
+  for (country in names(COUNTRY)) {
+    d <- values[values$COUNTRY == country & values$YEAR == year, ]
+    g <- shapes[[country]]
+    par(mar = c(0.5, 0.5, 2, 0.5))
+    plot(sf::st_geometry(g), col = fill_of(d$value[match(g$ADMIN_DIVISION, d$ADMIN_DIVISION)]),
+         border = "white", lwd = 0.2)
+    title(sprintf("%s %s (%s)", COUNTRY[[country]], year, UNIT[[country]]), adj = 0, cex.main = 1)
+  }
+}
+par(mar = c(6, 1, 6, 4))   # color bar
+image(1, seq(limits[1], limits[2], length.out = 100), matrix(seq_len(100), nrow = 1), col = palette,
+      axes = FALSE, xlab = "", ylab = "")
+ticks <- pretty(limits)
+axis(4, at = ticks, labels = if (numeric_map) ticks else scales::percent(ticks), las = 1)
+mtext(map_title, outer = TRUE, adj = 0, cex = 1.1)
+par(old_par)
+
+# Lowest and highest unit of each country and year
+extremes <- list()
+for (year in MAP_YEARS) {
+  for (country in names(COUNTRY)) {
+    d <- values[values$COUNTRY == country & values$YEAR == year, ]
+    if (!nrow(d)) next
+    low <- which.min(d$value)
+    high <- which.max(d$value)
+    extremes[[length(extremes) + 1L]] <- data.frame(
+      year = year, country = COUNTRY[[country]], unit = UNIT[[country]], units = nrow(d),
+      lowest = d$ADMIN_DIVISION[low], `lowest value` = d$value[low], median = stats::median(d$value),
+      highest = d$ADMIN_DIVISION[high], `highest value` = d$value[high], check.names = FALSE
+    )
+  }
+}
+extremes <- do.call(rbind, extremes)
+number <- if (numeric_map) function(x) sprintf("%.1f", x) else function(x) sprintf("%.1f%%", 100 * x)
+for (column in c("lowest value", "median", "highest value")) extremes[[column]] <- number(extremes[[column]])
+extremes
+```
+
+### Evolution 2007–2016–2024
+
+National weighted share of one category of each variable, per country and year, among records with an answer (education: ages 25 and over). The four countries are in the same panel. Brazil 2007 comes from PNAD and 2016 and 2024 from PNAD Contínua. The lines join three distant years: they are not annual series. Brazil 2016 has no 'most used' cooking fuel question: households using several fuels take the first in the order gas > wood > electricity, which underestimates wood (in 2024 the same rule gives 0.7% instead of 4.1%).
+
+```{r trends, fig.height = 7, fig.width = 14}
+TRENDS <- list(  # (variable, category) of each panel
+  c("H_WATER", "Piped inside dwelling"),
+  c("H_ELECTRICITY", "Yes"),
+  c("H_SANITARY", "Sewage system (public sewage disposal)"),
+  c("H_FLOOR", "None/unfinished (earth)"),
+  c("H_COOK", "Wood"),
+  c("AREA", "Urban"),
+  c("P_LITERACY", "Yes"),
+  c("P_EDUCATION", "University and later completed")
+)
+
+# Weighted share of a category per country and year, among records with an answer
+national_share <- function(variable, category) {
+  code <- code_of(variable, category)
+  filters <- c(sprintf("%s IS NOT NULL", variable), sprintf("%s <> 0", variable), "WEIGHT IS NOT NULL",
+               universe(variable))
+  d <- sql(sprintf("
+    SELECT COUNTRY, YEAR, COALESCE(SUM(WEIGHT) FILTER (WHERE %1$s = %2$s), 0) / SUM(WEIGHT) AS value
+    FROM %3$s WHERE %4$s GROUP BY ALL
+  ", variable, code, table_of(variable), paste(filters, collapse = " AND ")))
+  d$indicator <- paste0(variable, ": ", category)
+  d
+}
+
+trends <- do.call(rbind, lapply(TRENDS, function(t) national_share(t[[1]], t[[2]])))
+trends$country <- factor(unname(COUNTRY[trends$COUNTRY]), levels = COUNTRY)
+trends$panel <- factor(substr(trends$indicator, 1, 45), levels = unique(substr(trends$indicator, 1, 45)))
+
+ggplot(trends[order(trends$YEAR), ], aes(YEAR, value, color = country)) +
+  geom_line() +
+  geom_point() +
+  facet_wrap(~panel, nrow = 2) +
+  scale_x_continuous(breaks = YEARS_TO_RUN) +
+  scale_y_continuous(labels = scales::percent, limits = c(0, 1)) +
+  scale_color_manual(values = COUNTRY_COLORS, name = NULL, drop = FALSE) +
+  labs(x = NULL, y = NULL, title = "Evolution of the harmonized variables (national, weighted)") +
+  theme_minimal() +
+  theme(legend.position = "bottom", strip.text = element_text(hjust = 0), panel.grid.minor = element_blank())
+
+trend_table <- reshape(trends[order(trends$YEAR), c("indicator", "country", "YEAR", "value")],
+                       idvar = c("indicator", "country"), timevar = "YEAR", direction = "wide")
+names(trend_table) <- sub("^value\\.", "", names(trend_table))
+for (year in intersect(as.character(YEARS_TO_RUN), names(trend_table))) {
+  trend_table[[year]] <- ifelse(is.na(trend_table[[year]]), "-", sprintf("%.1f%%", 100 * trend_table[[year]]))
+}
+trend_table <- trend_table[order(match(trend_table$indicator, unique(trends$indicator)), trend_table$country), ]
+rownames(trend_table) <- NULL
+trend_table
+```
+
+```{r close}
+invisible(con$close())
+```
