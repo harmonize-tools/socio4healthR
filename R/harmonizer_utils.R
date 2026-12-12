@@ -98,6 +98,89 @@ s4h_code_from_flags <- function(df, flags, target, flag_value = "1",
   if (isTRUE(as_data_frame)) reticulate::py_to_r(result) else result
 }
 
+.s4h_has_attr <- function(obj, name) {
+  if (inherits(obj, "python.builtin.object")) {
+    reticulate::py_has_attr(obj, name)
+  } else {
+    !is.null(obj[[name]])
+  }
+}
+
+.s4h_as_py_rules <- function(rules, arg = "rules") {
+  bad <- function(msg) stop("`", arg, "` ", msg, call. = FALSE)
+  if (!is.list(rules) || length(rules) == 0L || !is.null(names(rules))) {
+    bad("must be a non-empty unnamed list of rules.")
+  }
+  lapply(rules, function(rule) {
+    when <- if (is.list(rule)) rule[["when"]] else NULL
+    if (!is.list(when) || length(when) == 0L ||
+        is.null(names(when)) || any(!nzchar(names(when)))) {
+      bad("entries must each have `when`, a named list of column = codes.")
+    }
+    if (length(rule[["code"]]) != 1L) {
+      bad("entries must each have a single `code`.")
+    }
+    list(when = lapply(when, function(codes) as.list(.s4h_whole_to_int(codes))),
+         code = .s4h_whole_to_int(rule[["code"]]))
+  })
+}
+
+# Python compares codes as text: an R double 3 would become "3.0" and never
+# match a code "3", so whole-number doubles are sent as integers.
+.s4h_whole_to_int <- function(x) {
+  if (is.double(x) && all(is.finite(x)) && all(x == trunc(x)) &&
+      all(abs(x) <= .Machine$integer.max)) {
+    as.integer(x)
+  } else {
+    x
+  }
+}
+
+#' Derive One Code from Conditions on Several Columns
+#'
+#' Creates `target` with the code of the first rule whose conditions a record
+#' meets. A record meets a rule when every column in `when` holds one of the
+#' listed codes. Rules are checked in order; records meeting none stay empty.
+#' Requires socio4health from GitHub main (not in PyPI 1.1.0).
+#'
+#' @param df pandas or R DataFrame.
+#' @param rules Unnamed list of rules in priority order, each
+#'   `list(when = list(column = codes, ...), code = code)`.
+#' @param target Output column name.
+#' @param as_data_frame Convert the result to an R data.frame.
+#' @return DataFrame with the derived code, or `df` unchanged if it lacks any
+#'   column the rules use.
+#' @examples
+#' \dontrun{
+#' rules <- list(
+#'   list(when = list(P3043 = 4:10), code = 4),
+#'   list(when = list(P3042 = 3, P3042S1 = 5), code = 2),
+#'   list(when = list(P3042 = 1:3), code = 1)
+#' )
+#' s4h_code_from_rules(geih, rules, "P3042C")
+#' }
+#' @export
+s4h_code_from_rules <- function(df, rules, target, as_data_frame = TRUE) {
+  rules <- .s4h_as_py_rules(rules)
+  if (!is.character(target) || length(target) != 1L || !nzchar(target)) {
+    stop("`target` must be a single column name.", call. = FALSE)
+  }
+  utils <- .s4h_harmonizer_utils()
+  if (!.s4h_has_attr(utils, "s4h_code_from_rules")) {
+    stop(
+      "s4h_code_from_rules() requires socio4health from GitHub main ",
+      "(not in PyPI 1.1.0). Install it from ",
+      "https://github.com/harmonize-tools/socio4health or a local checkout. ",
+      "Then, before loading socio4healthR in a new R session, set ",
+      "`options(socio4healthR.use_managed_python = FALSE)` and ",
+      "`Sys.setenv(RETICULATE_PYTHON = \"<path to that python>\")`.",
+      call. = FALSE
+    )
+  }
+  result <- utils$s4h_code_from_rules(df, rules, target)
+  if (isTRUE(as_data_frame)) reticulate::py_to_r(result) else result
+}
+
 #' Rename Survey Columns for a Year
 #' @param dfs List of Dask or pandas DataFrames.
 #' @param year Survey year.

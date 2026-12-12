@@ -25,6 +25,7 @@ s4h_survey(
   keep_rows_any = NULL,
   fill_missing = NULL,
   derive_from_flags = NULL,
+  derive_from_rules = NULL,
   map_columns = NULL,
   row_ids_without_key = FALSE,
   relative_weight_years = NULL,
@@ -50,7 +51,7 @@ s4h_survey(
 
 \item{factor, person_factor}{Optional weight definitions.}
 
-\item{file_groups, unify_columns, keep_rows, keep_rows_any, fill_missing, derive_from_flags, map_columns, relative_weight_years, notes}{Optional survey rules.}
+\item{file_groups, unify_columns, keep_rows, keep_rows_any, fill_missing, derive_from_flags, derive_from_rules, map_columns, relative_weight_years, notes}{Optional survey rules.}
 
 \item{periods_per_year}{Samples expanded to a full year.}
 
@@ -67,5 +68,6 @@ Python \code{Survey} object.
 }
 \description{
 \code{s4h_load_surveys()} is the usual entry point for JSON definitions. This
-constructor accepts the same fields as Python \code{Survey} 1.1.0.
+constructor accepts the same fields as Python \code{Survey} (socio4health 1.1.0,
+GitHub main). \code{derive_from_rules} needs socio4health from GitHub main.
 }

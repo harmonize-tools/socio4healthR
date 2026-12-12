@@ -3,7 +3,8 @@
 #' Define One Survey
 #'
 #' `s4h_load_surveys()` is the usual entry point for JSON definitions. This
-#' constructor accepts the same fields as Python `Survey` 1.1.0.
+#' constructor accepts the same fields as Python `Survey` (socio4health 1.1.0,
+#' GitHub main). `derive_from_rules` needs socio4health from GitHub main.
 #'
 #' @param name,country Survey and country codes.
 #' @param years Survey years.
@@ -13,7 +14,7 @@
 #' @param household_key,person_key Lists of alternative key column vectors.
 #' @param group_col Administrative unit column.
 #' @param factor,person_factor Optional weight definitions.
-#' @param file_groups,unify_columns,keep_rows,keep_rows_any,fill_missing,derive_from_flags,map_columns,relative_weight_years,notes Optional survey rules.
+#' @param file_groups,unify_columns,keep_rows,keep_rows_any,fill_missing,derive_from_flags,derive_from_rules,map_columns,relative_weight_years,notes Optional survey rules.
 #' @param periods_per_year Samples expanded to a full year.
 #' @param vertical_merge Stack similar input tables.
 #' @param row_ids_without_key Add row IDs to tables without a key.
@@ -28,7 +29,8 @@ s4h_survey <- function(name, country, years, parts, reader, column_mapping,
                        unify_columns = NULL, periods_per_year = 1L,
                        vertical_merge = TRUE, keep_rows = NULL,
                        keep_rows_any = NULL, fill_missing = NULL,
-                       derive_from_flags = NULL, map_columns = NULL,
+                       derive_from_flags = NULL, derive_from_rules = NULL,
+                       map_columns = NULL,
                        row_ids_without_key = FALSE,
                        relative_weight_years = NULL, notes = NULL,
                        data_root = ".", mappings_dir = ".") {
@@ -47,6 +49,13 @@ s4h_survey <- function(name, country, years, parts, reader, column_mapping,
     unify_columns = if (is.null(unify_columns)) NULL else as.list(unify_columns),
     keep_rows = keep_rows, keep_rows_any = keep_rows_any,
     fill_missing = fill_missing, derive_from_flags = derive_from_flags,
+    derive_from_rules = if (!is.null(derive_from_rules)) {
+      if (!is.list(derive_from_rules) || is.null(names(derive_from_rules))) {
+        stop("`derive_from_rules` must be a named list of rule lists.",
+             call. = FALSE)
+      }
+      lapply(derive_from_rules, .s4h_as_py_rules, arg = "derive_from_rules")
+    },
     map_columns = map_columns,
     relative_weight_years = relative_weight_years, notes = notes
   )
