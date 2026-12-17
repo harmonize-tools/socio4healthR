@@ -18,6 +18,13 @@ Reports the active Python configuration and the requirements declared by
 socio4healthR. By default this function does not initialize Python or
 download dependencies.
 }
+\details{
+socio4healthR requires a specific release of the socio4health Python
+package (1.1.2 by default). To use another release, set the
+\code{S4H_SOCIO4HEALTH_VERSION} environment variable (e.g.
+\code{S4H_SOCIO4HEALTH_VERSION=1.2.0} in \code{.Renviron}) before loading
+socio4healthR.
+}
 \examples{
 s4h_check_env()
 \dontrun{

@@ -98,14 +98,6 @@ s4h_code_from_flags <- function(df, flags, target, flag_value = "1",
   if (isTRUE(as_data_frame)) reticulate::py_to_r(result) else result
 }
 
-.s4h_has_attr <- function(obj, name) {
-  if (inherits(obj, "python.builtin.object")) {
-    reticulate::py_has_attr(obj, name)
-  } else {
-    !is.null(obj[[name]])
-  }
-}
-
 .s4h_as_py_rules <- function(rules, arg = "rules") {
   bad <- function(msg) stop("`", arg, "` ", msg, call. = FALSE)
   if (!is.list(rules) || length(rules) == 0L || !is.null(names(rules))) {
@@ -141,7 +133,6 @@ s4h_code_from_flags <- function(df, flags, target, flag_value = "1",
 #' Creates `target` with the code of the first rule whose conditions a record
 #' meets. A record meets a rule when every column in `when` holds one of the
 #' listed codes. Rules are checked in order; records meeting none stay empty.
-#' Requires socio4health from GitHub main (not in PyPI 1.1.0).
 #'
 #' @param df pandas or R DataFrame.
 #' @param rules Unnamed list of rules in priority order, each
@@ -165,19 +156,7 @@ s4h_code_from_rules <- function(df, rules, target, as_data_frame = TRUE) {
   if (!is.character(target) || length(target) != 1L || !nzchar(target)) {
     stop("`target` must be a single column name.", call. = FALSE)
   }
-  utils <- .s4h_harmonizer_utils()
-  if (!.s4h_has_attr(utils, "s4h_code_from_rules")) {
-    stop(
-      "s4h_code_from_rules() requires socio4health from GitHub main ",
-      "(not in PyPI 1.1.0). Install it from ",
-      "https://github.com/harmonize-tools/socio4health or a local checkout. ",
-      "Then, before loading socio4healthR in a new R session, set ",
-      "`options(socio4healthR.use_managed_python = FALSE)` and ",
-      "`Sys.setenv(RETICULATE_PYTHON = \"<path to that python>\")`.",
-      call. = FALSE
-    )
-  }
-  result <- utils$s4h_code_from_rules(df, rules, target)
+  result <- .s4h_harmonizer_utils()$s4h_code_from_rules(df, rules, target)
   if (isTRUE(as_data_frame)) reticulate::py_to_r(result) else result
 }
 

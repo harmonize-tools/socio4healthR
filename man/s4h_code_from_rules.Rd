@@ -24,7 +24,6 @@ column the rules use.
 Creates \code{target} with the code of the first rule whose conditions a record
 meets. A record meets a rule when every column in \code{when} holds one of the
 listed codes. Rules are checked in order; records meeting none stay empty.
-Requires socio4health from GitHub main (not in PyPI 1.1.0).
 }
 \examples{
 \dontrun{

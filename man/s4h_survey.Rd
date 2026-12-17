@@ -68,6 +68,5 @@ Python \code{Survey} object.
 }
 \description{
 \code{s4h_load_surveys()} is the usual entry point for JSON definitions. This
-constructor accepts the same fields as Python \code{Survey} (socio4health 1.1.0,
-GitHub main). \code{derive_from_rules} needs socio4health from GitHub main.
+constructor accepts the same fields as Python \code{Survey} 1.1.2.
 }

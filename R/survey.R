@@ -3,8 +3,7 @@
 #' Define One Survey
 #'
 #' `s4h_load_surveys()` is the usual entry point for JSON definitions. This
-#' constructor accepts the same fields as Python `Survey` (socio4health 1.1.0,
-#' GitHub main). `derive_from_rules` needs socio4health from GitHub main.
+#' constructor accepts the same fields as Python `Survey` 1.1.2.
 #'
 #' @param name,country Survey and country codes.
 #' @param years Survey years.

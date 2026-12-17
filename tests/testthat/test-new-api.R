@@ -79,16 +79,6 @@ test_that("s4h_code_from_rules sends codes as lists and target to Python", {
   expect_identical(captured$rules[[2L]]$code, 1L)
 })
 
-test_that("s4h_code_from_rules explains when Python lacks the function", {
-  local_mocked_bindings(.s4h_get_module = function(name) list(),
-                        .package = "socio4healthR")
-  expect_error(
-    s4h_code_from_rules(data.frame(A = 1),
-                        list(list(when = list(A = 1), code = 1)), "T"),
-    "GitHub main"
-  )
-})
-
 test_that("s4h_survey forwards derive_from_rules only when given", {
   captured <- new.env(parent = emptyenv())
   module <- list(Survey = function(...) {

@@ -3,7 +3,7 @@ title: "Data paper: how the harmonized dataset was built (2007, 2016, 2024)"
 author: "socio4healthR authors"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{Data paper: how the harmonized dataset was built}
+  %\VignetteIndexEntry{Data paper: how the harmonized dataset was built (2007, 2016, 2024)}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
@@ -61,13 +61,6 @@ Outputs: `households`, `persons` (one row per record, harmonized codes and weigh
 ## 1. Configuration
 
 Set `DATA_ROOT` to the folder with the raw survey files (or use the `S4H_DATA_ROOT` environment variable), `MAPPINGS_DIR` is the `data_paper` folder installed with socio4healthR, which contains `surveys.json` and the `mapping/` folder; set `S4H_MAPPINGS_DIR` to use another copy.
-
-The survey definitions use `derive_from_rules`, which is in socio4health on GitHub main but not in PyPI 1.1.0. Before loading socio4healthR, point `reticulate` to a Python environment where socio4health was installed from GitHub (or from a local checkout, e.g. `pip install -e .`):
-
-```{r python-setup}
-options(socio4healthR.use_managed_python = FALSE)
-Sys.setenv(RETICULATE_PYTHON = "path/to/socio4health/.venv/Scripts/python.exe")
-```
 
 ```{r configuration}
 library(socio4healthR)

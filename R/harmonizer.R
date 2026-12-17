@@ -4,7 +4,7 @@
 #' Create a socio4health `Harmonizer` Object
 #'
 #' Direct wrapper for the `Harmonizer.__init__` constructor in Python.
-#' Arguments are passed to the Python 1.1.0 constructor.
+#' Arguments are passed to the Python 1.1.2 constructor.
 #'
 #' @param min_common_columns Minimum number of common columns for vertical merge.
 #' @param nan_threshold NaN threshold for removing columns between 0 and 1.

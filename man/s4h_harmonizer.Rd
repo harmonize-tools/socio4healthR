@@ -55,5 +55,5 @@ Python \code{Harmonizer} object.
 }
 \description{
 Direct wrapper for the \code{Harmonizer.__init__} constructor in Python.
-Arguments are passed to the Python 1.1.0 constructor.
+Arguments are passed to the Python 1.1.2 constructor.
 }
