@@ -77,6 +77,15 @@ DATA_ROOT <- Sys.getenv("S4H_DATA_ROOT", "path/to/raw/surveys")
 # Survey definitions and mappings installed with the package (inst/data_paper)
 MAPPINGS_DIR <- Sys.getenv("S4H_MAPPINGS_DIR",
                            system.file("data_paper", package = "socio4healthR"))
+if (DATA_ROOT == "path/to/raw/surveys" || !dir.exists(DATA_ROOT)) {
+  stop("DATA_ROOT does not exist: \"", DATA_ROOT, "\". Set S4H_DATA_ROOT to the folder ",
+       "with the raw survey files before running this chunk.", call. = FALSE)
+}
+if (!nzchar(MAPPINGS_DIR) || !file.exists(file.path(MAPPINGS_DIR, "surveys.json"))) {
+  stop("surveys.json not found in MAPPINGS_DIR (\"", MAPPINGS_DIR, "\"). Reinstall socio4healthR ",
+       "or load it with pkgload::load_all(), or set S4H_MAPPINGS_DIR to the data_paper folder.",
+       call. = FALSE)
+}
 OUTPUT_DIR <- Sys.getenv("S4H_OUTPUT_DIR",
                          file.path(DATA_ROOT, "OUTPUT_data_paper_2007_2016_2024"))
 YEARS_TO_RUN <- c(2007L, 2016L, 2024L)

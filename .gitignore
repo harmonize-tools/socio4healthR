@@ -2,3 +2,5 @@
 *.Rproj
 CNVP2018/
 .Rhistory
+.Rprofile
+.Renviron
