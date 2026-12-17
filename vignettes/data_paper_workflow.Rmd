@@ -60,7 +60,7 @@ Outputs: `households`, `persons` (one row per record, harmonized codes and weigh
 
 ## 1. Configuration
 
-Set `DATA_ROOT` to the folder with the raw survey files (or use the `S4H_DATA_ROOT` environment variable), and `MAPPINGS_DIR` to the `data_paper` folder of the [socio4health repository](https://github.com/harmonize-tools/socio4health/tree/main/data_paper), which contains `surveys.json` and the `mapping/` folder (or use `S4H_MAPPINGS_DIR`).
+Set `DATA_ROOT` to the folder with the raw survey files (or use the `S4H_DATA_ROOT` environment variable), `MAPPINGS_DIR` is the `data_paper` folder installed with socio4healthR, which contains `surveys.json` and the `mapping/` folder; set `S4H_MAPPINGS_DIR` to use another copy.
 
 The survey definitions use `derive_from_rules`, which is in socio4health on GitHub main but not in PyPI 1.1.0. Before loading socio4healthR, point `reticulate` to a Python environment where socio4health was installed from GitHub (or from a local checkout, e.g. `pip install -e .`):
 
@@ -74,7 +74,9 @@ library(socio4healthR)
 library(reticulate)
 
 DATA_ROOT <- Sys.getenv("S4H_DATA_ROOT", "path/to/raw/surveys")
-MAPPINGS_DIR <- Sys.getenv("S4H_MAPPINGS_DIR", "path/to/socio4health/data_paper")
+# Survey definitions and mappings installed with the package (inst/data_paper)
+MAPPINGS_DIR <- Sys.getenv("S4H_MAPPINGS_DIR",
+                           system.file("data_paper", package = "socio4healthR"))
 OUTPUT_DIR <- Sys.getenv("S4H_OUTPUT_DIR",
                          file.path(DATA_ROOT, "OUTPUT_data_paper_2007_2016_2024"))
 YEARS_TO_RUN <- c(2007L, 2016L, 2024L)
