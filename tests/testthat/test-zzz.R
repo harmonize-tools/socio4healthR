@@ -1,4 +1,21 @@
+test_that("S4H_SOCIO4HEALTH_VERSION selects the socio4health release", {
+  withr::local_envvar(S4H_SOCIO4HEALTH_VERSION = NA)
+  expect_equal(.s4h_python_version(), "1.1.2")
+
+  withr::local_envvar(S4H_SOCIO4HEALTH_VERSION = " 1.2.0 ")
+  expect_equal(.s4h_python_version(), "1.2.0")
+  for (platform in list(c("Windows", "x86_64"), c("Darwin", "x86_64"))) {
+    packages <- .s4h_python_requirements(platform[[1L]], platform[[2L]])$packages
+    expect_equal(packages[1:2],
+                 c("socio4health==1.2.0", "socio4health-core==1.2.0"))
+  }
+
+  withr::local_envvar(S4H_SOCIO4HEALTH_VERSION = ">=1.1")
+  expect_error(.s4h_python_version(), "release number")
+})
+
 test_that("Python requirements are declared without initializing Python", {
+  withr::local_envvar(S4H_SOCIO4HEALTH_VERSION = NA)
   captured <- NULL
 
   default_requirements <- .s4h_python_requirements("Windows", "x86_64")
@@ -13,8 +30,8 @@ test_that("Python requirements are declared without initializing Python", {
       expect_equal(
         captured$packages,
         c(
-          "socio4health==1.1.0",
-          "socio4health-core==1.1.0",
+          "socio4health==1.1.2",
+          "socio4health-core==1.1.2",
           "pandas>=2,<3",
           "torch==2.8.0; sys_platform == 'win32'",
           "torchvision==0.23.0; sys_platform == 'win32'",
@@ -86,9 +103,10 @@ test_that("managed Python is automatic and respects an explicit package opt-out"
 })
 
 test_that(".s4h_get_module imports with conversion disabled and caches modules", {
+  withr::local_envvar(S4H_SOCIO4HEALTH_VERSION = NA)
   cache <- new.env(parent = emptyenv())
   import_calls <- 0L
-  fake_module <- list(value = 1, `__version__` = "1.1.0")
+  fake_module <- list(value = 1, `__version__` = "1.1.2")
 
   with_mocked_bindings(
     .s4h_modules = cache,
@@ -133,6 +151,7 @@ test_that(".s4h_get_module reports import failures", {
 })
 
 test_that(".s4h_get_module rejects a different Python release", {
+  withr::local_envvar(S4H_SOCIO4HEALTH_VERSION = NA)
   cache <- new.env(parent = emptyenv())
   with_mocked_bindings(
     .s4h_modules = cache,
@@ -142,9 +161,28 @@ test_that(".s4h_get_module rejects a different Python release", {
         import = function(...) list(`__version__` = "1.2.0"),
         .package = "reticulate",
         {
-          expect_error(.s4h_get_module(), "requires socio4health Python 1.1.0")
+          expect_error(.s4h_get_module(), "requires socio4health Python 1.1.2")
           expect_false(exists("socio4health", envir = cache))
           expect_error(.s4h_get_module("socio4health.extractor"), "active Python environment has 1.2.0")
+          expect_error(.s4h_get_module(), "S4H_SOCIO4HEALTH_VERSION")
+        }
+      )
+    }
+  )
+})
+
+test_that(".s4h_get_module accepts the release set in S4H_SOCIO4HEALTH_VERSION", {
+  withr::local_envvar(S4H_SOCIO4HEALTH_VERSION = "1.2.0")
+  cache <- new.env(parent = emptyenv())
+  with_mocked_bindings(
+    .s4h_modules = cache,
+    .package = "socio4healthR",
+    {
+      with_mocked_bindings(
+        import = function(...) list(`__version__` = "1.2.0"),
+        .package = "reticulate",
+        {
+          expect_equal(.s4h_get_module()$`__version__`, "1.2.0")
         }
       )
     }
@@ -153,7 +191,7 @@ test_that(".s4h_get_module rejects a different Python release", {
 
 test_that(".s4h_check_python distinguishes pending and initialized environments", {
   manifest <- list(
-    packages = c("socio4health==1.1.0", "socio4health-core==1.1.0"),
+    packages = c("socio4health==1.1.2", "socio4health-core==1.1.2"),
     python_version = ">=3.10,<3.14"
   )
 

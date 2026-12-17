@@ -25,7 +25,7 @@ knitr::opts_chunk$set(
 
 **R implementation note:** This R Markdown vignette implements the corresponding Python library vignette; only the code blocks have been adapted to R.
 
-**Run the tutorial via free cloud platforms:** [![Binder](https://mybinder.org/badge_logo.svg)](https://mybinder.org/v2/gh/harmonize-tools/socio4health/HEAD?urlpath=%2Fdoc%2Ftree%2Fdocs%2Fsource%2Fnotebooks%2Fextractor.ipynb) <a target="_blank" href="https://colab.research.google.com/github/harmonize-tools/socio4health/blob/main/docs/source/notebooks/extractor.ipynb">
+**Run the tutorial via free cloud platforms:** [![Binder](https://mybinder.org/badge_logo.svg)](https://mybinder.org/v2/gh/harmonize-tools/socio4health/HEAD?urlpath=%2Fdoc%2Ftree%2Fnotebooks%2Fextractor.ipynb) <a target="_blank" href="https://colab.research.google.com/github/harmonize-tools/socio4health/blob/main/notebooks/extractor.ipynb">
   <img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"/>
 </a>
 
@@ -59,7 +59,7 @@ To extract data from Colombia, we will use the `Extractor` class from the `socio
 
 The `Extractor` class requires the following parameters:
 - `input_path`: The `URL` or local path to the data source.
-- `down_ext`: A list of file extensions to download. This can include `.CSV`, `.csv`, `.zip`, etc.
+- `down_ext`: A list of file extensions to download. This can include `.csv`, `.zip`, etc. Extensions are case-insensitive, so `.csv` also matches `.CSV` files.
 - `sep`: The separator used in the data files (e.g., `;` for semicolon-separated values).
 - `output_path`: The local path where the extracted data will be saved.
 - `depth`: The depth of the directory structure to traverse when downloading files. A depth of `0` means only the files in the specified directory will be downloaded.
@@ -71,11 +71,10 @@ col_online_extractor <- s4h_extractor(
     "https://microdatos.dane.gov.co/index.php/catalog/771/",
     "get-microdata"
   ),
-  down_ext = c(".CSV", ".csv", ".zip"),
+  down_ext = c(".csv", ".zip"),
   sep = ";",
-  output_path = file.path("data", "colombia"),
-  depth = 0L,
-  delete_zip_after = TRUE
+  output_path = file.path("data", "extractor", "raw"),
+  depth = 0L
 )
 ```
 
@@ -125,9 +124,8 @@ bra_online_extractor <- s4h_extractor(
   is_fwf = TRUE,
   colnames = bra_colnames,
   colspecs = bra_colspecs,
-  output_path = file.path("data", "brazil"),
-  depth = 0L,
-  delete_zip_after = TRUE
+  output_path = file.path("data", "extractor", "raw"),
+  depth = 0L
 )
 
 bra_dfs <- s4h_extract(bra_online_extractor, return_as = "dask")
@@ -146,9 +144,8 @@ per_online_extractor <- s4h_extractor(
     "ENAHO/DATA/2022.zip"
   ),
   down_ext = c(".csv", ".zip"),
-  output_path = file.path("data", "peru"),
-  depth = 0L,
-  delete_zip_after = TRUE
+  output_path = file.path("data", "extractor", "raw"),
+  depth = 0L
 )
 
 per_dfs <- s4h_extract(per_online_extractor, return_as = "dask")

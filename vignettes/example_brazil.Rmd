@@ -25,7 +25,7 @@ knitr::opts_chunk$set(
 
 **R implementation note:** This R Markdown vignette implements the corresponding Python library vignette; only the code blocks have been adapted to R.
 
-**Run the tutorial via free cloud platforms:**  [![Binder](https://mybinder.org/badge_logo.svg)](https://mybinder.org/v2/gh/harmonize-tools/socio4health/HEAD?urlpath=%2Fdoc%2Ftree%2Fdocs%2Fsource%2Fnotebooks%2Fexample_brazil.ipynb) <a target="_blank" href="https://colab.research.google.com/github/harmonize-tools/socio4health/blob/main/docs/source/notebooks/example_brazil.ipynb">
+**Run the tutorial via free cloud platforms:**  [![Binder](https://mybinder.org/badge_logo.svg)](https://mybinder.org/v2/gh/harmonize-tools/socio4health/HEAD?urlpath=%2Fdoc%2Ftree%2Fnotebooks%2Fexample_brazil.ipynb) <a target="_blank" href="https://colab.research.google.com/github/harmonize-tools/socio4health/blob/main/notebooks/example_brazil.ipynb">
   <img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"/>
 </a>
 
@@ -113,6 +113,8 @@ The `Extractor` class requires the following parameters:
 - `is_fwf`: A boolean indicating whether the files are in fixed-width format (FWF). In this case, the files are in FWF format, so this parameter is set to `True`.
 - `colnames`: A list of column names for the FWF files, extracted from the standardized dictionary.
 - `colspecs`: A list of tuples indicating the start and end positions of each column in the FWF files, extracted from the standardized dictionary.
+- `file_pattern`: A regular expression applied to the names of the extracted files. Each state archive contains four files (`Domicilios`, `Pessoas`, `Emigracao` and `Mortalidade`), and each one has its own fixed-width layout. The dictionary used in this example describes the **household** (`Domicilios`) layout, so only those files are read; parsing the other files with this layout would produce wrong values.
+- `cache_parquet`: Parsing fixed-width text is the slowest step for a dataset of this size. With `cache_parquet = TRUE`, each file is converted to Parquet once (stored next to the source file) and every later computation reads only the columns it needs. The first run takes a few minutes; later runs reuse the cache.
 
 
 ```{r brazil-extract}
@@ -122,8 +124,10 @@ bra_online_extractor <- s4h_extractor(
     "Resultados_Gerais_da_Amostra/Microdados/"
   ),
   down_ext = list(".txt", ".zip"),
-  output_path = file.path(vignette_dir, "IBGE_2010_"),
+  output_path = file.path("data", "example_brazil", "raw"),
   key_words = list("^[A-Z0-9_]+\\.zip$"),
+  file_pattern = "Domicilios",
+  cache_parquet = TRUE,
   depth = 0L,
   is_fwf = TRUE,
   colnames = colnames,
@@ -137,7 +141,7 @@ bra_census_2010 <- s4h_extract(
 
 ## 3. Harmonize the data
 
-Use the Harmonizer class from the **socio4health** library to harmonize the data. First, set the similarity threshold to `0.9`, meaning that only variables with a similarity score of `0.9` or higher will be considered for harmonization. Next, use the `s4h_vertical_merge` method to merge the dataframes vertically.
+Use the `Harmonizer` class from the **socio4health** library to harmonize the data: the `s4h_vertical_merge` method merges vertically the dataframes that share their columns. In R, the dictionary, categories and key column used later by `s4h_data_selector` are passed when the instance is created.
 
 ```{r brazil-merge}
 harmonizer <- s4h_harmonizer(
@@ -145,16 +149,12 @@ harmonizer <- s4h_harmonizer(
   categories = list("Business"),
   key_col = "V0001"
 )
-dfs <- s4h_vertical_merge(
-  harmonizer,
-  bra_census_2010,
-  return_as = "dask",
-  overlap_threshold = 0.9,
-  method = "union"
-)
+dfs <- s4h_vertical_merge(harmonizer, bra_census_2010)
 ```
 
 After merging the dataframes, set the dictionary and the categories of interest. In this case, we are interested in the `"Business"` category. Then, use the `s4h_data_selector` method to filter the dataframes based on the dictionary, categories, and a key column (in this case `'V0001'`, which represents the state code). The `s4h_data_selector` method returns a list of **filtered dataframes**.
+
+The selection is **lazy**: no data is read until a result is computed. To inspect it, use `$head()`, which only reads the first rows, instead of `$compute()`, which would load the whole selection into memory.
 
 ```{r brazil-select}
 filtered_ddfs <- s4h_data_selector(
@@ -166,13 +166,13 @@ length(filtered_ddfs)
 filtered_ddfs[[1L]]$head()
 ```
 
-Finally, we can perform some **analysis** on the harmonized data. In this case, we will calculate the total population by state (`V0001`) using the variable `V0401`, which represents the total population in each census tract. We will then create a horizontal bar plot to visualize the population distribution across states using `matplotlib`.
+Finally, we can perform some **analysis** on the harmonized data. In this case, we will calculate the total population by state (`V0001`) using the variable `V0401`, which represents the total population in each census tract. We will then create a horizontal bar plot to visualize the population distribution across states using `ggplot2`.
 
 ```{r brazil-analysis, fig.width=11, fig.height=7}
 dd <- reticulate::import("dask.dataframe", convert = FALSE)
 pd <- reticulate::import("pandas", convert = FALSE)
 
-# Convertir por particion evita la ruta problematica de categorize().
+# Converting the types partition by partition avoids the categorize() step.
 census <- filtered_ddfs[[1L]]$map_partitions(
   pd$DataFrame$astype,
   dtype = reticulate::dict(
@@ -193,7 +193,7 @@ totals <- census$groupby("V0001")["V0401"]$sum(
   split_out = 1L
 )
 
-# Solo el resumen final pasa a ser un objeto R.
+# Only the final summary is converted to an R object.
 population <- reticulate::py_to_r(
   totals$compute()$reset_index()
 )
@@ -207,7 +207,7 @@ states <- trimws(
 codes <- as.character(as.integer(as.numeric(codes)))
 
 if (length(codes) != length(states)) {
-  stop("Los codigos y nombres de estados no coinciden.")
+  stop("Misalignment: ", length(codes), " codes vs ", length(states), " names")
 }
 
 state_names <- stats::setNames(states, codes)

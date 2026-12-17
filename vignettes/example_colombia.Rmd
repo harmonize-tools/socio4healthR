@@ -24,7 +24,7 @@ knitr::opts_chunk$set(
 
 **R implementation note:** This R Markdown vignette implements the corresponding Python library vignette; only the code blocks have been adapted to R.
 
-**Run the tutorial via free cloud platforms:** [![Binder](https://mybinder.org/badge_logo.svg)](https://mybinder.org/v2/gh/harmonize-tools/socio4health/HEAD?urlpath=%2Fdoc%2Ftree%2Fdocs%2Fsource%2Fnotebooks%2Fexample_colombia.ipynb) <a target="_blank" href="https://colab.research.google.com/github/harmonize-tools/socio4health/blob/main/docs/source/notebooks/example_colombia.ipynb">
+**Run the tutorial via free cloud platforms:** [![Binder](https://mybinder.org/badge_logo.svg)](https://mybinder.org/v2/gh/harmonize-tools/socio4health/HEAD?urlpath=%2Fdoc%2Ftree%2Fnotebooks%2Fexample_colombia.ipynb) <a target="_blank" href="https://colab.research.google.com/github/harmonize-tools/socio4health/blob/main/notebooks/example_colombia.ipynb">
   <img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"/>
 </a>
 
@@ -78,10 +78,9 @@ col_online_extractor <- s4h_extractor(
   down_ext = c(
     ".cpg", ".dbf", ".prj", ".sbn", ".sbx", ".shx", ".shp", ".zip"
   ),
-  output_path = file.path(vignette_dir, "data", "CNPV2018"),
+  output_path = file.path("data", "example_colombia", "raw"),
   key_words = list("14045.zip"),
-  depth = 0L,
-  delete_zip_after = TRUE
+  depth = 0L
 )
 col_cnpv <- s4h_extract(col_online_extractor, return_as = "dask")
 col_cnpv[[1L]]
@@ -122,7 +121,7 @@ dic
 
 ## 3. Harmonize the data
 
-Use the Harmonizer class from the **socio4health** library to harmonize the data. First, set the similarity threshold to `0.9`, meaning that only variables with a similarity score of `0.9` or higher will be considered for harmonization. Next, set the `nan_threshold` to `1`, meaning that **only variables with no missing values** will be considered for harmonization.
+Use the `Harmonizer` class from the **socio4health** library to harmonize the data.
 
 The available columns in the dataset can be checked using the `s4h_get_available_columns` method. This method takes a list of DataFrames as input and **returns a list of column names that are present in the DataFrames**.
 
@@ -137,7 +136,6 @@ Configure the dictionary, categories, additional columns, key column, and key va
 
 ```{r colombia-select}
 harmonizer <- s4h_harmonizer(
-  nan_threshold = 1,
   dict_df = dic,
   categories = list("Housing"),
   extra_cols = c("MPIO_CDPMP", "GEOMETRY"),
@@ -158,11 +156,14 @@ Finally, display the filtered DataFrames to see the harmonized data for the spec
 ```{r colombia-compare}
 comparison <- s4h_compare_with_dict(harmonizer, col_cnpv)
 comparison
-filtered_ddfs
 ```
 
-Finally, display the filtered DataFrames to see the harmonized data for the specified municipality. If needed, the harmonized data can be **exported to a CSV file** using the `to_csv` method or **visualized** using `matplotlib`, `geopandas`, and `numpy` as shown below:
+Finally, display the filtered DataFrames to see the harmonized data for the specified municipality. If needed, the harmonized data can be **exported to a CSV file** using the `to_csv` method or **visualized** using `sf` and `ggplot2` as shown below:
 
+
+```{r colombia-filtered}
+filtered_ddfs
+```
 
 ```{r colombia-map}
 geo_df <- filtered_ddfs[[1L]]
@@ -175,13 +176,12 @@ gdf <- sf::st_sf(
   attributes,
   geometry = sf::st_as_sfc(geometry_wkt, crs = 4326)
 )
-gas <- as.numeric(as.character(gdf$TP19_GAS_1))
-gdf$TP19_GAS_1_Log <- NA_real_
-gdf$TP19_GAS_1_Log[!is.na(gas) & gas > 0] <- log(gas[!is.na(gas) & gas > 0])
+# log(1 + n): blocks with no gas connection stay at 0 instead of log(0) = -Inf
+gdf$TP19_GAS_1_Log <- log1p(as.numeric(as.character(gdf$TP19_GAS_1)))
 
 ggplot(gdf) +
   geom_sf(aes(fill = TP19_GAS_1_Log), colour = NA) +
-  scale_fill_viridis_c(name = "Gas line connection (log)", na.value = "grey90") +
+  scale_fill_viridis_c(name = "Gas line connection, log(1 + n)", na.value = "grey90") +
   labs(title = "Gas line connection map") +
   theme_void()
 ```

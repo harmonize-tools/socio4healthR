@@ -2,3 +2,7 @@
 *.Rproj
 CNVP2018/
 .Rhistory
+.Rprofile
+.Renviron
+/vignettes/data
+vignettes/Output_scrap.json
