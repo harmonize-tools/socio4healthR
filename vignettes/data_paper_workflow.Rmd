@@ -51,28 +51,36 @@ Steps:
 
 1. Configuration
 2. Survey definitions and harmonization rules
-3. Build household and person records for each survey-year
-4. Check the records and compute weighted shares per subnational unit
-5. Export the tables
-6. Exploration
+3. Raw files: extract `input_data_paper_small.7z`
+4. Build household and person records for each survey-year
+5. Check the records and compute weighted shares per subnational unit
+6. Export the tables
+7. Exploration
 
 Outputs: `households`, `persons` (one row per record, harmonized codes and weight), `shares` (weighted share of each category per unit and year) and `codebook`.
 
 ## 1. Configuration
 
-Set `DATA_ROOT` to the folder with the raw survey files (or use the `S4H_DATA_ROOT` environment variable), `MAPPINGS_DIR` is the `data_paper` folder installed with socio4healthR, which contains `surveys.json` and the `mapping/` folder; set `S4H_MAPPINGS_DIR` to use another copy.
+Set `INPUT_ARCHIVE` to `input_data_paper_small.7z` (a local path or a URL) and `DATA_ROOT` to the folder where it is extracted, or use the `S4H_INPUT_ARCHIVE` and `S4H_DATA_ROOT` environment variables. `OUTPUT_DIR` (`S4H_OUTPUT_DIR`) is next to `DATA_ROOT` by default. `MAPPINGS_DIR` is the `data_paper` folder installed with socio4healthR, which contains `surveys.json` and the `mapping/` folder; set `S4H_MAPPINGS_DIR` to use another copy.
 
 ```{r configuration}
 library(socio4healthR)
 library(reticulate)
 
-DATA_ROOT <- Sys.getenv("S4H_DATA_ROOT", "path/to/raw/surveys")
+# Archive with the raw files the pipeline reads (Zenodo URL or a local path); section 3 extracts it into DATA_ROOT
+INPUT_ARCHIVE <- Sys.getenv("S4H_INPUT_ARCHIVE",
+                          "https://zenodo.org/records/25363770/files/input_data_paper_small.7z?download=1")
+DATA_ROOT <- Sys.getenv("S4H_DATA_ROOT", "path/to/input_data_paper_small")
 # Survey definitions and mappings installed with the package (inst/data_paper)
 MAPPINGS_DIR <- Sys.getenv("S4H_MAPPINGS_DIR",
                            system.file("data_paper", package = "socio4healthR"))
-if (DATA_ROOT == "path/to/raw/surveys" || !dir.exists(DATA_ROOT)) {
-  stop("DATA_ROOT does not exist: \"", DATA_ROOT, "\". Set S4H_DATA_ROOT to the folder ",
-       "with the raw survey files before running this chunk.", call. = FALSE)
+if (DATA_ROOT == "path/to/input_data_paper_small") {
+  stop("Set S4H_DATA_ROOT to the folder with the raw files, or where section 3 extracts them, ",
+       "before running this chunk.", call. = FALSE)
+}
+if (!dir.exists(DATA_ROOT) && !grepl("^https?://", INPUT_ARCHIVE) && !file.exists(INPUT_ARCHIVE)) {
+  stop("INPUT_ARCHIVE does not exist: \"", INPUT_ARCHIVE, "\". Set S4H_INPUT_ARCHIVE to the Zenodo URL ",
+       "or to a local copy of input_data_paper_small.7z.", call. = FALSE)
 }
 if (!nzchar(MAPPINGS_DIR) || !file.exists(file.path(MAPPINGS_DIR, "surveys.json"))) {
   stop("surveys.json not found in MAPPINGS_DIR (\"", MAPPINGS_DIR, "\"). Reinstall socio4healthR ",
@@ -80,12 +88,12 @@ if (!nzchar(MAPPINGS_DIR) || !file.exists(file.path(MAPPINGS_DIR, "surveys.json"
        call. = FALSE)
 }
 OUTPUT_DIR <- Sys.getenv("S4H_OUTPUT_DIR",
-                         file.path(DATA_ROOT, "OUTPUT_data_paper_2007_2016_2024"))
+                         file.path(dirname(DATA_ROOT), "OUTPUT_data_paper_2007_2016_2024"))
 YEARS_TO_RUN <- c(2007L, 2016L, 2024L)
 SURVEYS_TO_RUN <- c("GEIH", "ENAHO", "PNAD", "PNADC", "ENHOGAR")  # Brazil: PNAD up to 2015, PNAD Contínua after
 RESUME <- TRUE          # reuse finished years
-CACHE_PARQUET <- TRUE   # text files are converted once to Parquet next to the raw files: the first run
-                        # is slower and uses more disk, later runs skip parsing the text
+CACHE_PARQUET <- FALSE  # TRUE also writes each text file as Parquet next to it: slower first run and more
+                        # disk, only worth it when the same years are rebuilt often
 EXPORT_FORMATS <- c("csv", "parquet", "duckdb")  # CSV only for `shares` and `codebook` (records are too large)
 
 DUCKDB_FILE <- file.path(OUTPUT_DIR, "socio4health_data_paper.duckdb")
@@ -147,7 +155,74 @@ YEARS <- sapply(SURVEYS_TO_RUN, function(s) intersect(survey_attr(s, "years"), Y
 str(YEARS)
 ```
 
-## 3. Build the records
+## 3. Raw files
+
+The raw files come in one archive, `input_data_paper_small.7z` (680 MB; 5 GB extracted), published in Zenodo: [10.5281/zenodo.25363770](https://doi.org/10.5281/zenodo.25363770). It has only the files the pipeline reads for 2007, 2016 and 2024, in the folders that `surveys.json` expects, and the boundaries for the maps (`data_paper_shapefiles.zip`); `MANIFEST.txt` lists them. The records built from it are identical to those built from the complete survey files.
+
+The archive is extracted into `DATA_ROOT` (about a minute) only when a survey-year is missing; files already in `DATA_ROOT` are kept. `INPUT_ARCHIVE` is its Zenodo URL: it is downloaded once next to `DATA_ROOT`. It can also be the path of a local copy. The archive is read with the Python module `py7zr`, installed with socio4health.
+
+| Survey | Original source | Files in the archive |
+|---|---|---|
+| GEIH | DANE microdata catalog: [2007](https://microdatos.dane.gov.co/index.php/catalog/317), [2016](https://microdatos.dane.gov.co/index.php/catalog/427), [2024](https://microdatos.dane.gov.co/index.php/catalog/819) (CSV files) | Each month and area: *Vivienda y Hogares* and *Características generales*. 2007 and 2016: CNPV 2018 weights (`Fex proyecciones CNPV 2018`); 2016: `Total_fact_exp_dto` |
+| ENAHO | [INEI microdata](https://proyectos.inei.gob.pe/microdatos/) (survey codes 283, 546 and 966, SPSS) | Modules 100, 200, 300, 400 and 500 |
+| PNAD | [IBGE](https://ftp.ibge.gov.br/Trabalho_e_Rendimento/Pesquisa_Nacional_por_Amostra_de_Domicilios_anual/microdados/reponderacao_2001_2012/), reweighted PNAD (`PNAD_reponderado_2007_20150814.zip`) | `DOM2007.txt`, `PES2007.txt` and their dictionaries |
+| PNADC | [IBGE](https://ftp.ibge.gov.br/Trabalho_e_Rendimento/Pesquisa_Nacional_por_Amostra_de_Domicilios_continua/Anual/Microdados/Visita/Visita_1/), annual visit 1 | Microdata and dictionary of each year |
+| ENHOGAR | [ONE data catalog](https://www.one.gob.do/) | Dwelling, household and member files (CSV) |
+
+```{r raw-files}
+# TRUE when every raw folder of the survey-year (`parts` in surveys.json) exists and has files
+has_data <- function(survey, year) {
+  all(vapply(survey_attr(survey, "parts"), function(part) {
+    folder <- file.path(DATA_ROOT, sub("{year}", year, part$path, fixed = TRUE))
+    dir.exists(folder) && length(list.files(folder)) > 0
+  }, logical(1)))
+}
+raw_status <- function() {
+  do.call(rbind, lapply(SURVEYS_TO_RUN, function(s) {
+    data.frame(survey = s, year = YEARS[[s]],
+               status = vapply(YEARS[[s]], function(y) if (has_data(s, y)) "ok" else "missing", ""))
+  }))
+}
+
+if (any(raw_status()$status == "missing")) {
+  dir.create(DATA_ROOT, recursive = TRUE, showWarnings = FALSE)
+  archive <- INPUT_ARCHIVE
+  if (grepl("^https?://", INPUT_ARCHIVE)) {   # downloaded once, next to DATA_ROOT
+    archive <- file.path(dirname(DATA_ROOT), basename(sub("\\?.*$", "", INPUT_ARCHIVE)))
+    if (!file.exists(archive)) {
+      options(timeout = max(3600, getOption("timeout")))
+      download.file(INPUT_ARCHIVE, archive, mode = "wb")
+    }
+  }
+  message("Extracting ", basename(archive), " into ", DATA_ROOT, " ...")
+  # Extracted next to DATA_ROOT (same disk), so the files are moved without copying them
+  tmp <- tempfile("s4h_extract_", tmpdir = dirname(DATA_ROOT))
+  dir.create(tmp)
+  z <- import("py7zr")$SevenZipFile(archive)
+  z$extractall(path = tmp)
+  z$close()
+  entries <- list.files(tmp, full.names = TRUE)   # the archive holds one folder, input_data_paper_small
+  top <- if (length(entries) == 1 && dir.exists(entries)) entries else tmp
+  for (f in list.files(top, recursive = TRUE, all.files = TRUE, no.. = TRUE)) {
+    target <- file.path(DATA_ROOT, f)
+    if (!file.exists(target)) {   # files already in DATA_ROOT are kept
+      dir.create(dirname(target), recursive = TRUE, showWarnings = FALSE)
+      file.rename(file.path(top, f), target)
+    }
+  }
+  unlink(tmp, recursive = TRUE)
+}
+
+raw_files <- raw_status()
+if (any(raw_files$status == "missing")) {
+  stop("Raw files missing in ", DATA_ROOT, ": ",
+       paste(paste(raw_files$survey, raw_files$year)[raw_files$status == "missing"], collapse = ", "),
+       call. = FALSE)
+}
+xtabs(~ survey + year, raw_files)   # 1: raw files present
+```
+
+## 4. Build the records
 
 `s4h_build_records()` processes one survey-year at a time: it reads the raw files, applies the survey rules, renames and recodes to the harmonized codes, attaches the weights and builds one row per household and per person. Each year is saved to `OUTPUT_DIR/<SURVEY>/` and reused on later runs unless its rules or mappings changed, so if the run stops, run the chunk again.
 
@@ -163,7 +238,7 @@ report[setdiff(report_cols, names(report))] <- NA   # up-to-date years have no c
 report[report_cols]
 ```
 
-## 4. Shares per subnational unit
+## 5. Shares per subnational unit
 
 The records of all survey-years are stacked and checked (codes not in the codebook become 0, *Missing*; the checks are saved in `metadata.json`). Then the weighted share of each category is computed per unit and year; the categories of a variable, including *Missing*, add up to 1. `POPULATION` and `HOUSEHOLDS` are sums of weights (empty when the survey only has relative weights). Education is computed for people aged 25 and over.
 
@@ -245,7 +320,7 @@ dim(shares)
 head(shares)
 ```
 
-## 5. Export
+## 6. Export
 
 The four tables are written to DuckDB and Parquet; `shares` and `codebook` also to CSV. `metadata.json` stores the version, years and checks of the run.
 
@@ -299,7 +374,7 @@ data.frame(records = c(households = py_len(households), persons = py_len(persons
                        shares = nrow(shares), codebook = py_len(codebook)))
 ```
 
-## 6. Exploration
+## 7. Exploration
 
 A quick look at the exported tables. All proportions are weighted with `WEIGHT`.
 
