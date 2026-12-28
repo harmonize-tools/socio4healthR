@@ -17,6 +17,7 @@ License: MIT + file LICENSE
 URL: https://github.com/harmonize-tools/socio4healthR
 BugReports: https://github.com/harmonize-tools/socio4healthR/issues
 Depends: R (>= 4.1.0)
+SystemRequirements: Python (>= 3.10, < 3.14; 3.12 on macOS Intel)
 Imports:
     reticulate (>= 1.41)
 Suggests:
@@ -34,4 +35,4 @@ VignetteBuilder: knitr, rmarkdown
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 Config/testthat/edition: 3
-Config/roxygen2/version: 8.1.2
+RoxygenNote: 7.3.2
