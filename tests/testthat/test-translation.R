@@ -1,5 +1,4 @@
 test_that("the Intel profile is restricted to Intel macOS and keeps all features", {
-  withr::local_envvar(S4H_SOCIO4HEALTH_VERSION = NA)
   expect_true(.s4h_is_macos_intel("Darwin", "x86_64"))
   expect_false(.s4h_is_macos_intel("Darwin", "aarch64"))
   expect_false(.s4h_is_macos_intel("Darwin", "arm64"))
