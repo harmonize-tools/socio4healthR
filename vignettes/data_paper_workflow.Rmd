@@ -69,7 +69,7 @@ library(reticulate)
 
 # Archive with the raw files the pipeline reads (Zenodo URL or a local path); section 3 extracts it into DATA_ROOT
 INPUT_ARCHIVE <- Sys.getenv("S4H_INPUT_ARCHIVE",
-                          "https://zenodo.org/records/25363770/files/input_data_paper_small.7z?download=1")
+                          "https://zenodo.org/records/25722249/files/input_data_paper_small.7z?download=1")
 DATA_ROOT <- Sys.getenv("S4H_DATA_ROOT", "path/to/input_data_paper_small")
 # Survey definitions and mappings installed with the package (inst/data_paper)
 MAPPINGS_DIR <- Sys.getenv("S4H_MAPPINGS_DIR",
@@ -157,7 +157,7 @@ str(YEARS)
 
 ## 3. Raw files
 
-The raw files come in one archive, `input_data_paper_small.7z` (680 MB; 5 GB extracted), published in Zenodo: [10.5281/zenodo.25363770](https://doi.org/10.5281/zenodo.25363770). It has only the files the pipeline reads for 2007, 2016 and 2024, in the folders that `surveys.json` expects, and the boundaries for the maps (`data_paper_shapefiles.zip`); `MANIFEST.txt` lists them. The records built from it are identical to those built from the complete survey files.
+The raw files come in one archive, `input_data_paper_small.7z` (680 MB; 5 GB extracted), published in Zenodo: [10.5281/zenodo.25722249](https://doi.org/10.5281/zenodo.25722249). It has only the files the pipeline reads for 2007, 2016 and 2024, in the folders that `surveys.json` expects, and the boundaries for the maps (`data_paper_shapefiles.zip`); `MANIFEST.txt` lists them. The records built from it are identical to those built from the complete survey files.
 
 The archive is extracted into `DATA_ROOT` (about a minute) only when a survey-year is missing; files already in `DATA_ROOT` are kept. `INPUT_ARCHIVE` is its Zenodo URL: it is downloaded once next to `DATA_ROOT`. It can also be the path of a local copy. The archive is read with the Python module `py7zr`, installed with socio4health.
 
