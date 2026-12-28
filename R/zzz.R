@@ -1,23 +1,6 @@
 .s4h_modules <- new.env(parent = emptyenv())
-# Version of the socio4health Python package that socio4healthR installs and
-# accepts. Set the S4H_SOCIO4HEALTH_VERSION environment variable (e.g. in
-# .Renviron) before loading socio4healthR to use another release.
-.s4h_default_python_version <- "1.1.2"
-
-.s4h_python_version <- function() {
-  version <- trimws(Sys.getenv("S4H_SOCIO4HEALTH_VERSION", ""))
-  if (!nzchar(version)) {
-    return(.s4h_default_python_version)
-  }
-  if (!grepl("^[0-9]+(\\.[0-9]+)*$", version)) {
-    stop(
-      "S4H_SOCIO4HEALTH_VERSION must be a release number such as \"",
-      .s4h_default_python_version, "\", not \"", version, "\".",
-      call. = FALSE
-    )
-  }
-  version
-}
+# Version of the socio4health Python package that socio4healthR installs and accepts.
+.s4h_python_version <- "1.1.2"
 
 .s4h_prefer_managed_python <- function() {
   if (!isTRUE(getOption("socio4healthR.use_managed_python", TRUE)) ||
@@ -41,7 +24,7 @@
 .s4h_python_requirements <- function(sysname = Sys.info()[["sysname"]],
                                      arch = R.version$arch) {
   socio4health <- paste0(c("socio4health==", "socio4health-core=="),
-                         .s4h_python_version())
+                         .s4h_python_version)
   if (.s4h_is_macos_intel(sysname, arch)) {
     return(list(
       packages = c(
@@ -106,13 +89,11 @@
     if (length(installed_version) != 1L || is.na(installed_version)) {
       installed_version <- "unknown"
     }
-    required_version <- .s4h_python_version()
-    if (!identical(installed_version, required_version)) {
+    if (!identical(installed_version, .s4h_python_version)) {
       stop(
-        "socio4healthR requires socio4health Python ", required_version,
+        "socio4healthR requires socio4health Python ", .s4h_python_version,
         "; the active Python environment has ", installed_version,
-        ". Restart R and use the managed Python environment, install the required version in the selected environment, ",
-        "or set S4H_SOCIO4HEALTH_VERSION to the installed version before loading socio4healthR.",
+        ". Restart R and use the managed Python environment, or install the required version in the selected environment.",
         call. = FALSE
       )
     }
@@ -158,11 +139,7 @@
 #' socio4healthR. By default this function does not initialize Python or
 #' download dependencies.
 #'
-#' socio4healthR requires a specific release of the socio4health Python
-#' package (1.1.2 by default). To use another release, set the
-#' `S4H_SOCIO4HEALTH_VERSION` environment variable (e.g.
-#' `S4H_SOCIO4HEALTH_VERSION=1.2.0` in `.Renviron`) before loading
-#' socio4healthR.
+#' socio4healthR requires socio4health Python 1.1.2.
 #'
 #' @param initialize Logical. If `TRUE`, initialize the managed Python
 #'   environment and install missing requirements before reporting its status.

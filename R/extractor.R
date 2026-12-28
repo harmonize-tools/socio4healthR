@@ -23,7 +23,7 @@ s4h_get_default_data_dir <- function() {
 #' Create a socio4health `Extractor` Object
 #'
 #' Direct wrapper for the `Extractor.__init__` constructor in Python.
-#' See the [socio4health Python documentation](https://harmonize-tools.github.io/socio4health/)
+#' See the [socio4health Python repository](https://github.com/harmonize-tools/socio4health)
 #' for a detailed description of each argument.
 #'
 #' @param input_path Path (URL or local folder). Required.
