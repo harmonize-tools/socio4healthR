@@ -3,7 +3,7 @@
     <img height="120" align="right" src="https://harmonize-tools.github.io/harmonize-logo.png" />
 </a>
 
-<a href="https://harmonize-tools.github.io/socio4health/">
+<a href="https://github.com/harmonize-tools/socio4health">
     <img height="120" src="https://raw.githubusercontent.com/harmonize-tools/socio4health/main/docs/source/_static/image.png" />
 </a>
 
@@ -42,7 +42,7 @@ contributors](https://img.shields.io/github/contributors/harmonize-tools/socio4h
 <table>
   <tr>
     <td align="center">
-      <a href="https://www.dask.org/" target="_blank">
+      <a href="https://dask.org/" target="_blank">
         <img src="https://avatars.githubusercontent.com/u/17131925?s=200&v=4" height="50" alt="pandas logo">
       </a>
     </td>
@@ -239,16 +239,16 @@ To use socio4healthR, follow these steps:
    )
    ```
 
-For more detailed examples and use cases, please refer to the [socio4health documentation](https://harmonize-tools.github.io/socio4health/).
+For more detailed examples and use cases, please refer to the [socio4health Python repository](https://github.com/harmonize-tools/socio4health).
 
 ## Resources
 
 <details>
 <summary>
-Package Website
+Python documentation
 </summary>
 
-The [socio4health website](https://harmonize-tools.github.io/socio4health/) package website includes **API reference**, **user guide**, and **examples**. The site mainly concerns the release version, but you can also find documentation for the latest development version.
+The [socio4health Python repository](https://github.com/harmonize-tools/socio4health) contains the source documentation and example notebooks.
 
 </details>
 <details>
@@ -272,7 +272,7 @@ The project consists of resources and [tools](https://harmonize-tools.github.io/
       </a>
     </td>
     <td align="center">
-      <a href="https://uniandes.edu.co/" target="_blank">
+      <a href="https://www.uniandes.edu.co/" target="_blank">
         <img src="https://raw.githubusercontent.com/harmonize-tools/socio4health/refs/heads/main/docs/img/uniandes.png" height="64" alt="uniandes logo">
       </a>
     </td>

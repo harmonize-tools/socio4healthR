@@ -1,5 +1,6 @@
 .s4h_modules <- new.env(parent = emptyenv())
-.s4h_python_version <- "1.1.0"
+# Version of the socio4health Python package that socio4healthR installs and accepts.
+.s4h_python_version <- "1.1.2"
 
 .s4h_prefer_managed_python <- function() {
   if (!isTRUE(getOption("socio4healthR.use_managed_python", TRUE)) ||
@@ -22,10 +23,12 @@
 
 .s4h_python_requirements <- function(sysname = Sys.info()[["sysname"]],
                                      arch = R.version$arch) {
+  socio4health <- paste0(c("socio4health==", "socio4health-core=="),
+                         .s4h_python_version)
   if (.s4h_is_macos_intel(sysname, arch)) {
     return(list(
       packages = c(
-        "socio4health==1.1.0", "socio4health-core==1.1.0",
+        socio4health,
         "Scrapy==2.14.1", "Twisted==24.11.0", "pandas>=2,<3",
         "numpy==1.26.4", "pyarrow==25.0.1", "transformers==4.57.6",
         "sentencepiece==0.2.2",
@@ -39,8 +42,7 @@
 
   list(
     packages = c(
-      "socio4health==1.1.0",
-      "socio4health-core==1.1.0",
+      socio4health,
       "pandas>=2,<3",
       "torch==2.8.0; sys_platform == 'win32'",
       "torchvision==0.23.0; sys_platform == 'win32'",
@@ -136,6 +138,8 @@
 #' Reports the active Python configuration and the requirements declared by
 #' socio4healthR. By default this function does not initialize Python or
 #' download dependencies.
+#'
+#' socio4healthR requires socio4health Python 1.1.2.
 #'
 #' @param initialize Logical. If `TRUE`, initialize the managed Python
 #'   environment and install missing requirements before reporting its status.

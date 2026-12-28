@@ -29,7 +29,7 @@ test_that("s4h_harmonizer validates and passes constructor arguments", {
   )
 })
 
-test_that("s4h_harmonizer matches the Python 1.1.0 constructor", {
+test_that("s4h_harmonizer matches the Python 1.1.2 constructor", {
   current_constructor <- function(min_common_columns, nan_threshold,
                                  sample_frac, column_mapping, value_mappings,
                                  theme_info, default_country, strict_mapping,

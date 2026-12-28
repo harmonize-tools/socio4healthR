@@ -72,7 +72,7 @@ Python \code{Extractor} object.
 }
 \description{
 Direct wrapper for the \code{Extractor.__init__} constructor in Python.
-See the \href{https://harmonize-tools.github.io/socio4health/}{socio4health Python documentation}
+See the \href{https://github.com/harmonize-tools/socio4health}{socio4health Python repository}
 for a detailed description of each argument.
 }
 \examples{
