@@ -89,7 +89,7 @@ bra_online_extractor <- s4h_extractor(
 
 ## Providing the raw dictionary
 
-We need to provide a **raw dictionary** to the **harmonizer** that contains the column names and their corresponding data types. This is necessary for the harmonization process, as it allows the harmonizer to understand the structure of the data. To know more about how to construct the raw dictionary, you can check the [documentation](https://harmonize-tools.github.io/socio4health/dictionary.html).
+We need to provide a **raw dictionary** to the **harmonizer** that contains the column names and their corresponding data types. This is necessary for the harmonization process, as it allows the harmonizer to understand the structure of the data. To know more about how to construct the raw dictionary, you can check the [documentation](https://github.com/harmonize-tools/socio4health/blob/main/docs/source/dictionary.rst).
 
 ```{r raw-dictionary}
 raw_dict <- readxl::read_excel(file.path(vignette_dir, "raw_dictionary.xlsx"))
@@ -117,7 +117,7 @@ dic <- s4h_translate_column(dic, "possible_answers", language = "en")
 dic
 ```
 
-The `s4h_classify_rows` method is then used to classify the rows of the standardized dictionary based on the content of the specified columns. This classification helps in organizing the data and making it easier to work with during the harmonization process. The `MODEL_PATH` parameter specifies the path to a pre-trained model that is used for classification. You can provide your own model or use the default one provided in the `files` folder. The model is a **fine-tuned BERT model** for text classification. You can find more details about the model in the [documentation](https://harmonize-tools.github.io/socio4health/socio4health.utils.harmonizer_utils.classify_rows.html#socio4health.utils.harmonizer_utils.classify_rows).
+The `s4h_classify_rows` method is then used to classify the rows of the standardized dictionary based on the content of the specified columns. This classification helps in organizing the data and making it easier to work with during the harmonization process. The `MODEL_PATH` parameter specifies the path to a pre-trained model that is used for classification. You can provide your own model or use the default one provided in the `files` folder. The model is a **fine-tuned BERT model** for text classification. You can find more details about the model in the [documentation](https://github.com/harmonize-tools/socio4health/blob/main/docs/source/socio4health.utils.harmonizer_utils.s4h_classify_rows.rst).
 
 ```{r classify-dictionary}
 dic <- s4h_classify_rows(

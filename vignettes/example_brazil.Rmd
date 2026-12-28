@@ -59,7 +59,7 @@ vignette_dir <- if (file.exists("raw_dictionary_br_2010.xlsx")) "." else "vignet
 ```
 
 ## 1. Load and standardize the dictionary
-To harmonize the data, provide a dictionary that describes the variables in the dataset. The study retrieved data from the 2010 census, from Instituto Brasileiro de Geografia e Estatística (**IBGE**). The dictionary for the census data can be found [here](https://ftp.ibge.gov.br/Censos/Censo_Demografico_2010/Resultados_Gerais_da_Amostra/Microdados/Documentacao.zip). Follow the steps in the tutorial ["How to Create a Raw Dictionary for Data Harmonization"](https://harmonize-tools.github.io/socio4health/dictionary.html) to create a raw dictionary in Excel format.
+To harmonize the data, provide a dictionary that describes the variables in the dataset. The study retrieved data from the 2010 census, from Instituto Brasileiro de Geografia e Estatística (**IBGE**). The dictionary for the census data can be found [here](https://ftp.ibge.gov.br/Censos/Censo_Demografico_2010/Resultados_Gerais_da_Amostra/Microdados/Documentacao.zip). Follow the steps in the tutorial ["How to Create a Raw Dictionary for Data Harmonization"](https://github.com/harmonize-tools/socio4health/blob/main/docs/source/dictionary.rst) to create a raw dictionary in Excel format.
 
 This dictionary must be standardized and translated to English. The `socio4health.utils.harmonizer_utils` module provides utility functions to perform these tasks. Additionally, the `socio4health.utils.extractor_utils` module provides utility functions to parse fixed-width file (FWF) dictionaries, which is the format used in the **IBGE** census data.
 
@@ -102,7 +102,7 @@ dic
 
 ## 2. Extract data from Brazil Census 2010
 
-To extract data, use the `Extractor` class from the `socio4health` library. As in the publication, extract the Brazil Census 2010 dataset from the Brazilian Institute of Geography and Statistics (**IBGE**) website or from a local copy. The dataset is available [here](https://www.ibge.gov.br/estatisticas/sociais/saude/9662-censo-demografico-2010.html?=&t=microdados).
+To extract data, use the `Extractor` class from the `socio4health` library. As in the publication, extract the Brazil Census 2010 dataset from the Brazilian Institute of Geography and Statistics (**IBGE**) website or from a local copy. The dataset is available [here](https://ftp.ibge.gov.br/Censos/Censo_Demografico_2010/Resultados_Gerais_da_Amostra/Microdados/).
 
 The `Extractor` class requires the following parameters:
 - `input_path`: The `URL` or local path to the data source.
